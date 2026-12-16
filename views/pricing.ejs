@@ -1,0 +1,91 @@
+<%- include('partials/head', { title: 'Pricing Plans' }) %>
+<%- include('partials/navbar', { user }) %>
+
+<main class="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-14">
+  <div class="text-center max-w-2xl mx-auto mb-12">
+    <h1 class="text-4xl font-extrabold text-slate-900">Choose Your WhatsApp API Plan</h1>
+    <p class="mt-3 text-slate-600">Fixed recurring plans with zero setup fees and no per-message charges. Each instance gives you one connected WhatsApp number with its own API key.</p>
+  </div>
+
+  <div id="pricing-status" class="hidden max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium" role="status" aria-live="polite"></div>
+
+  <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+    <% for (const plan of plans) {
+      const features = Array.isArray(plan.features) ? plan.features : JSON.parse(plan.features || '[]');
+      const isCurrent = user && user.plan_slug === plan.slug;
+    %>
+      <div class="bg-white rounded-2xl p-6 border <%= plan.is_recommended ? 'border-brand-600 ring-2 ring-brand-600/20' : 'border-slate-200' %> flex flex-col justify-between shadow-sm">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xl font-bold text-slate-900"><%= plan.name %></h2>
+            <% if (plan.is_recommended) { %>
+              <span class="px-2.5 py-0.5 rounded-full bg-brand-600 text-white text-xs font-semibold">Recommended</span>
+            <% } %>
+          </div>
+
+          <div class="mt-4">
+            <span class="text-3xl font-extrabold text-slate-900"><%= plan.price_ksh === 0 ? 'Free' : `Ksh ${plan.price_ksh.toLocaleString()}` %></span>
+            <span class="text-sm text-slate-500">/ <%= plan.billing_days %> days</span>
+          </div>
+
+          <p class="mt-2 text-sm font-semibold text-brand-700">
+            Up to <%= plan.max_accounts %> WhatsApp <%= plan.max_accounts === 1 ? 'account' : 'accounts' %>
+          </p>
+
+          <ul class="mt-5 space-y-2.5 text-sm text-slate-600">
+            <% for (const feat of features) { %>
+              <li class="flex items-start gap-2">
+                <span class="text-brand-600 font-bold">✓</span>
+                <span><%= feat %></span>
+              </li>
+            <% } %>
+          </ul>
+        </div>
+
+        <div class="mt-8">
+          <% if (isCurrent) { %>
+            <button type="button" disabled class="w-full py-2.5 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 font-semibold text-sm cursor-default">
+              Current Plan
+            </button>
+          <% } else if (user && user.role === 'client') { %>
+            <button type="button" data-plan-slug="<%= plan.slug %>" class="subscribe-btn w-full py-2.5 rounded-lg font-semibold text-sm <%= plan.is_recommended ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-900 text-white hover:bg-slate-800' %> transition">
+              Switch to <%= plan.name %>
+            </button>
+          <% } else { %>
+            <a href="/register" class="block text-center w-full py-2.5 rounded-lg font-semibold text-sm <%= plan.is_recommended ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-900 text-white hover:bg-slate-800' %> transition">
+              Get Started
+            </a>
+          <% } %>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</main>
+
+<script>
+  const statusEl = document.getElementById('pricing-status');
+  for (const btn of document.querySelectorAll('.subscribe-btn')) {
+    btn.addEventListener('click', async () => {
+      const slug = btn.dataset.planSlug;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/plans/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update plan');
+        statusEl.textContent = data.message;
+        statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        setTimeout(() => window.location.href = '/dashboard', 900);
+      } catch (err) {
+        statusEl.textContent = err.message;
+        statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-red-50 text-red-800 border border-red-200';
+        btn.disabled = false;
+      }
+    });
+  }
+</script>
+
+<%- include('partials/footer') %>

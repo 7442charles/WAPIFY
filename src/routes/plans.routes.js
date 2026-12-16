@@ -1,0 +1,54 @@
+const express = require('express');
+const pool = require('../config/database');
+const { authenticateJWT } = require('../middleware/auth');
+const { logActivity } = require('../services/activityLogger');
+
+const router = express.Router();
+
+router.get('/', async (req, res) => {
+  try {
+    const [plans] = await pool.query(
+      'SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended, features FROM plans ORDER BY price_ksh ASC, id ASC'
+    );
+    return res.json({ plans });
+  } catch (err) {
+    console.error('List plans error:', err);
+    return res.status(500).json({ error: 'Failed to load plans' });
+  }
+});
+
+router.post('/subscribe', authenticateJWT, async (req, res) => {
+  try {
+    const slug = String(req.body?.slug || '').trim().toLowerCase();
+    const [rows] = await pool.query('SELECT * FROM plans WHERE slug = ? LIMIT 1', [slug]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Plan not found' });
+    }
+
+    const plan = rows[0];
+    await pool.query(
+      `UPDATE users
+       SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+       WHERE id = ?`,
+      [plan.id, plan.billing_days, req.user.id]
+    );
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'PLAN_SUBSCRIBED',
+      details: { planSlug: plan.slug, priceKsh: plan.price_ksh, maxAccounts: plan.max_accounts },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      message: `Subscribed to ${plan.name} plan (${plan.max_accounts} WhatsApp instance${plan.max_accounts > 1 ? 's' : ''})`,
+      plan,
+    });
+  } catch (err) {
+    console.error('Subscribe plan error:', err);
+    return res.status(500).json({ error: 'Failed to update subscription plan' });
+  }
+});
+
+module.exports = router;

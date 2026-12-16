@@ -1,0 +1,195 @@
+const express = require('express');
+const pool = require('../config/database');
+const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
+
+const router = express.Router();
+
+router.use(authenticateJWT, requireSuperAdmin);
+
+/**
+ * Super admin platform overview: users, WhatsApp accounts, messages, and recent activity.
+ */
+router.get('/overview', async (req, res) => {
+  try {
+    const [[userStats]] = await pool.query(
+      'SELECT COUNT(*) AS totalUsers FROM users'
+    );
+    const [[accountStats]] = await pool.query(
+      `SELECT
+         COUNT(*) AS totalAccounts,
+         SUM(CASE WHEN status = 'connected' THEN 1 ELSE 0 END) AS connectedAccounts
+       FROM whatsapp_accounts`
+    );
+    const [[messageStats]] = await pool.query(
+      `SELECT
+         COUNT(*) AS totalMessages,
+         SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sentMessages,
+         SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failedMessages
+       FROM message_logs`
+    );
+    const [recentActivity] = await pool.query(
+      `SELECT al.id, al.action, al.details, al.ip_address, al.created_at,
+              u.email AS user_email, wa.label AS account_label, wa.phone_number
+       FROM activity_logs al
+       LEFT JOIN users u ON u.id = al.user_id
+       LEFT JOIN whatsapp_accounts wa ON wa.id = al.whatsapp_account_id
+       ORDER BY al.created_at DESC
+       LIMIT 25`
+    );
+
+    return res.json({
+      stats: {
+        totalUsers: Number(userStats.totalUsers || 0),
+        totalAccounts: Number(accountStats.totalAccounts || 0),
+        connectedAccounts: Number(accountStats.connectedAccounts || 0),
+        totalMessages: Number(messageStats.totalMessages || 0),
+        sentMessages: Number(messageStats.sentMessages || 0),
+        failedMessages: Number(messageStats.failedMessages || 0),
+      },
+      recentActivity,
+    });
+  } catch (err) {
+    console.error('Admin overview error:', err);
+    return res.status(500).json({ error: 'Failed to load platform overview' });
+  }
+});
+
+/**
+ * List all users with their WhatsApp account counts.
+ */
+router.get('/users', async (req, res) => {
+  try {
+    const [users] = await pool.query(
+      `SELECT u.id, u.email, u.role, u.account_type, u.company_name,
+              u.plan_expires_at, u.created_at,
+              p.slug AS plan_slug, p.name AS plan_name, p.max_accounts,
+              COUNT(DISTINCT wa.id) AS total_accounts,
+              SUM(CASE WHEN wa.status = 'connected' THEN 1 ELSE 0 END) AS connected_accounts
+       FROM users u
+       LEFT JOIN plans p ON p.id = u.plan_id
+       LEFT JOIN whatsapp_accounts wa ON wa.user_id = u.id
+       GROUP BY u.id
+       ORDER BY u.created_at DESC`
+    );
+    return res.json({ users });
+  } catch (err) {
+    console.error('Admin users error:', err);
+    return res.status(500).json({ error: 'Failed to load users' });
+  }
+});
+
+/**
+ * Super admin can assign or upgrade a client's payment plan.
+ */
+router.patch('/users/:id/plan', async (req, res) => {
+  try {
+    const userId = Number(req.params.id);
+    const slug = String(req.body?.plan_slug || '').trim().toLowerCase();
+    const [planRows] = await pool.query('SELECT * FROM plans WHERE slug = ? LIMIT 1', [slug]);
+    if (planRows.length === 0) {
+      return res.status(404).json({ error: 'Plan not found' });
+    }
+    const plan = planRows[0];
+    await pool.query(
+      `UPDATE users SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?`,
+      [plan.id, plan.billing_days, userId]
+    );
+    return res.json({ ok: true, userId, plan: plan.slug });
+  } catch (err) {
+    console.error('Admin assign plan error:', err);
+    return res.status(500).json({ error: 'Failed to update client plan' });
+  }
+});
+
+/**
+ * List all WhatsApp accounts across all tenants.
+ */
+router.get('/accounts', async (req, res) => {
+  try {
+    const [accounts] = await pool.query(
+      `SELECT wa.id, wa.user_id, u.email AS user_email, wa.label, wa.session_id,
+              wa.phone_number, wa.status, wa.last_connected_at, wa.created_at
+       FROM whatsapp_accounts wa
+       JOIN users u ON u.id = wa.user_id
+       ORDER BY wa.created_at DESC`
+    );
+    return res.json({ accounts });
+  } catch (err) {
+    console.error('Admin accounts error:', err);
+    return res.status(500).json({ error: 'Failed to load accounts' });
+  }
+});
+
+/**
+ * Full activity log stream with optional filters (action, userId, limit, offset).
+ */
+router.get('/activity', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const action = req.query.action ? String(req.query.action).trim() : null;
+    const userId = req.query.userId ? Number(req.query.userId) : null;
+
+    const conditions = [];
+    const params = [];
+
+    if (action) {
+      conditions.push('al.action = ?');
+      params.push(action);
+    }
+    if (userId) {
+      conditions.push('al.user_id = ?');
+      params.push(userId);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const [logs] = await pool.query(
+      `SELECT al.id, al.user_id, al.whatsapp_account_id, al.action, al.details,
+              al.ip_address, al.created_at,
+              u.email AS user_email, wa.label AS account_label, wa.phone_number
+       FROM activity_logs al
+       LEFT JOIN users u ON u.id = al.user_id
+       LEFT JOIN whatsapp_accounts wa ON wa.id = al.whatsapp_account_id
+       ${whereClause}
+       ORDER BY al.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    return res.json({ logs, limit, offset });
+  } catch (err) {
+    console.error('Admin activity error:', err);
+    return res.status(500).json({ error: 'Failed to load activity logs' });
+  }
+});
+
+/**
+ * Message logs across all tenants.
+ */
+router.get('/messages', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+
+    const [messages] = await pool.query(
+      `SELECT ml.id, ml.user_id, u.email AS user_email, ml.whatsapp_account_id,
+              wa.label AS account_label, wa.phone_number,
+              ml.recipient, ml.message_body, ml.status, ml.whatsapp_message_id,
+              ml.error_message, ml.created_at
+       FROM message_logs ml
+       JOIN users u ON u.id = ml.user_id
+       JOIN whatsapp_accounts wa ON wa.id = ml.whatsapp_account_id
+       ORDER BY ml.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [limit, offset]
+    );
+
+    return res.json({ messages, limit, offset });
+  } catch (err) {
+    console.error('Admin messages error:', err);
+    return res.status(500).json({ error: 'Failed to load message logs' });
+  }
+});
+
+module.exports = router;

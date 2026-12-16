@@ -1,0 +1,368 @@
+(() => {
+  const state = {
+    playgroundMode: 'text',
+    qrPollTimer: null,
+  };
+
+  const el = {
+    status: document.getElementById('dash-status'),
+    statConnected: document.getElementById('stat-connected'),
+    statQuota: document.getElementById('stat-quota'),
+    refreshBtn: document.getElementById('refresh-accounts-btn'),
+    createForm: document.getElementById('create-account-form'),
+    accountLabel: document.getElementById('account-label'),
+    accountsList: document.getElementById('accounts-list'),
+    sendForm: document.getElementById('send-message-form'),
+    pgTabText: document.getElementById('pg-tab-text'),
+    pgTabMedia: document.getElementById('pg-tab-media'),
+    pgTabCheck: document.getElementById('pg-tab-check'),
+    pgTextFields: document.getElementById('pg-text-fields'),
+    pgMediaFields: document.getElementById('pg-media-fields'),
+    msgApiKey: document.getElementById('msg-api-key'),
+    msgTo: document.getElementById('msg-to'),
+    msgBody: document.getElementById('msg-body'),
+    mediaKind: document.getElementById('media-kind'),
+    mediaUrl: document.getElementById('media-url'),
+    mediaCaption: document.getElementById('media-caption'),
+    curlPreview: document.getElementById('curl-preview'),
+    copyCurlBtn: document.getElementById('copy-curl-btn'),
+    pgResponse: document.getElementById('pg-response'),
+    qrDialog: document.getElementById('qr-dialog'),
+    qrDialogStatus: document.getElementById('qr-dialog-status'),
+    qrImage: document.getElementById('qr-image'),
+  };
+
+  function showStatus(msg, type = 'success') {
+    el.status.textContent = msg;
+    el.status.className = `p-4 rounded-xl text-sm font-medium ${
+      type === 'error'
+        ? 'bg-red-50 text-red-800 border border-red-200'
+        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+    }`;
+    el.status.classList.remove('hidden');
+  }
+
+  async function apiFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (options.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(url, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  function renderAccounts(accounts) {
+    el.accountsList.replaceChildren();
+    if (accounts.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'text-sm text-slate-500';
+      p.textContent = 'No WhatsApp instances connected yet. Add one above to scan a QR code and receive your API key.';
+      el.accountsList.appendChild(p);
+      return;
+    }
+
+    for (const acc of accounts) {
+      const card = document.createElement('div');
+      card.className = 'border border-slate-200 rounded-xl p-4 space-y-3 bg-slate-50/40';
+
+      const top = document.createElement('div');
+      top.className = 'flex flex-wrap items-center justify-between gap-2';
+
+      const left = document.createElement('div');
+      left.className = 'flex flex-wrap items-center gap-2';
+      const title = document.createElement('strong');
+      title.className = 'text-slate-900';
+      title.textContent = acc.label;
+      left.appendChild(title);
+
+      if (acc.phone_number) {
+        const phone = document.createElement('span');
+        phone.className = 'text-xs text-slate-500';
+        phone.textContent = `+${acc.phone_number}`;
+        left.appendChild(phone);
+      }
+
+      const badge = document.createElement('span');
+      badge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+        acc.status === 'connected'
+          ? 'bg-emerald-100 text-emerald-800'
+          : 'bg-slate-200 text-slate-700'
+      }`;
+      badge.textContent = acc.status;
+      left.appendChild(badge);
+
+      const actions = document.createElement('div');
+      actions.className = 'flex flex-wrap gap-2';
+
+      if (acc.status !== 'connected') {
+        const qrBtn = document.createElement('button');
+        qrBtn.type = 'button';
+        qrBtn.className = 'px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700';
+        qrBtn.textContent = 'Scan QR';
+        qrBtn.addEventListener('click', () => openQrModal(acc.id));
+        actions.appendChild(qrBtn);
+      }
+
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50';
+      useBtn.textContent = 'Use in Playground';
+      useBtn.addEventListener('click', () => {
+        el.msgApiKey.value = acc.api_key;
+        updateCurlPreview();
+        el.msgTo.focus();
+      });
+      actions.appendChild(useBtn);
+
+      const regenBtn = document.createElement('button');
+      regenBtn.type = 'button';
+      regenBtn.className = 'px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50';
+      regenBtn.textContent = 'Regenerate Key';
+      regenBtn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/accounts/${acc.id}/regenerate-key`, { method: 'POST' });
+          showStatus('API key regenerated.');
+          await loadAccounts();
+        } catch (err) {
+          showStatus(err.message, 'error');
+        }
+      });
+      actions.appendChild(regenBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'px-3 py-1.5 rounded-lg border border-red-200 bg-white text-xs font-semibold text-red-700 hover:bg-red-50';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/accounts/${acc.id}`, { method: 'DELETE' });
+          showStatus('WhatsApp instance deleted.');
+          await loadAccounts();
+        } catch (err) {
+          showStatus(err.message, 'error');
+        }
+      });
+      actions.appendChild(delBtn);
+
+      top.append(left, actions);
+
+      const keyRow = document.createElement('div');
+      keyRow.className = 'flex flex-wrap items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2';
+      const keyLabel = document.createElement('span');
+      keyLabel.className = 'text-xs font-semibold text-slate-500';
+      keyLabel.textContent = 'API Key:';
+      const keyCode = document.createElement('code');
+      keyCode.className = 'text-xs font-mono text-slate-800 break-all flex-1';
+      keyCode.textContent = acc.api_key;
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'px-2.5 py-1 rounded border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(acc.api_key);
+        showStatus('API key copied to clipboard.');
+      });
+      keyRow.append(keyLabel, keyCode, copyBtn);
+
+      const whRow = document.createElement('div');
+      whRow.className = 'flex flex-wrap items-center gap-2';
+      const whInput = document.createElement('input');
+      whInput.type = 'url';
+      whInput.placeholder = 'Incoming webhook URL (https://your-app.com/webhook)';
+      whInput.value = acc.webhook_url || '';
+      whInput.className = 'flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm';
+      const whBtn = document.createElement('button');
+      whBtn.type = 'button';
+      whBtn.className = 'px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50';
+      whBtn.textContent = 'Save Webhook';
+      whBtn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/accounts/${acc.id}/webhook`, {
+            method: 'PATCH',
+            body: JSON.stringify({ webhook_url: whInput.value.trim() }),
+          });
+          showStatus(whInput.value.trim() ? 'Webhook URL saved.' : 'Webhook URL cleared.');
+        } catch (err) {
+          showStatus(err.message, 'error');
+        }
+      });
+      whRow.append(whInput, whBtn);
+
+      card.append(top, keyRow, whRow);
+      el.accountsList.appendChild(card);
+    }
+  }
+
+  async function loadAccounts() {
+    const data = await apiFetch('/api/accounts');
+    el.statConnected.textContent = String(data.connectedCount);
+    el.statQuota.textContent = `${data.totalAccounts} / ${data.maxAccounts}`;
+    const bar = document.getElementById('quota-bar');
+    if (bar) {
+      const pct = Math.min(100, Math.round((data.totalAccounts / Math.max(1, data.maxAccounts)) * 100));
+      bar.style.width = `${pct}%`;
+    }
+    renderAccounts(data.accounts);
+  }
+
+  async function openQrModal(accountId) {
+    el.qrDialogStatus.textContent = 'Generating QR code...';
+    el.qrImage.classList.add('hidden');
+    el.qrDialog.showModal();
+
+    const poll = async () => {
+      try {
+        const data = await apiFetch(`/api/accounts/${accountId}/qr`);
+        if (data.status === 'connected') {
+          el.qrDialogStatus.textContent = `Connected (+${data.phoneNumber || 'WhatsApp'})!`;
+          el.qrImage.classList.add('hidden');
+          clearInterval(state.qrPollTimer);
+          state.qrPollTimer = null;
+          await loadAccounts();
+          return;
+        }
+        if (data.qrDataUrl) {
+          el.qrImage.src = data.qrDataUrl;
+          el.qrImage.classList.remove('hidden');
+          el.qrDialogStatus.textContent = 'Open WhatsApp > Linked Devices > Link a Device and scan this QR code.';
+        } else {
+          el.qrDialogStatus.textContent = `Status: ${data.status}. Waiting for QR code...`;
+        }
+      } catch (err) {
+        el.qrDialogStatus.textContent = err.message;
+      }
+    };
+
+    await poll();
+    if (state.qrPollTimer) clearInterval(state.qrPollTimer);
+    state.qrPollTimer = setInterval(poll, 2500);
+  }
+
+  el.qrDialog.addEventListener('close', () => {
+    el.qrDialog.returnValue = '';
+    if (state.qrPollTimer) {
+      clearInterval(state.qrPollTimer);
+      state.qrPollTimer = null;
+    }
+  });
+
+  function buildPlaygroundRequest() {
+    const apiKey = el.msgApiKey.value.trim() || 'YOUR_API_KEY';
+    const to = el.msgTo.value.trim() || '+254712345678';
+    if (state.playgroundMode === 'check') {
+      return { endpoint: '/api/v2/numbers/check', apiKey, payload: { phone: to } };
+    }
+    if (state.playgroundMode === 'media') {
+      return {
+        endpoint: '/api/v2/messages',
+        apiKey,
+        payload: {
+          to,
+          type: 'media',
+          media: {
+            kind: el.mediaKind.value,
+            url: el.mediaUrl.value.trim() || 'https://example.com/receipt.png',
+            caption: el.mediaCaption.value.trim() || undefined,
+          },
+        },
+      };
+    }
+    return {
+      endpoint: '/api/v2/messages',
+      apiKey,
+      payload: { to, type: 'text', text: el.msgBody.value || 'Hello from WapFlow!' },
+    };
+  }
+
+  function updateCurlPreview() {
+    const { endpoint, apiKey, payload } = buildPlaygroundRequest();
+    el.curlPreview.textContent =
+      `curl -X POST ${window.location.origin}${endpoint} \\\n` +
+      `  -H "Authorization: Bearer ${apiKey}" \\\n` +
+      `  -H "Content-Type: application/json" \\\n` +
+      `  -d '${JSON.stringify(payload, null, 2)}'`;
+  }
+
+  function setPlaygroundMode(mode) {
+    state.playgroundMode = mode;
+    const tabs = { text: el.pgTabText, media: el.pgTabMedia, check: el.pgTabCheck };
+    for (const [key, btn] of Object.entries(tabs)) {
+      const active = key === mode;
+      btn.className = `pg-tab py-2.5 rounded-lg font-semibold text-sm ${
+        active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'
+      }`;
+      btn.setAttribute('aria-selected', String(active));
+    }
+    el.pgTextFields.classList.toggle('hidden', mode !== 'text');
+    el.pgMediaFields.classList.toggle('hidden', mode !== 'media');
+    el.msgBody.required = mode === 'text';
+    el.mediaUrl.required = mode === 'media';
+    updateCurlPreview();
+  }
+
+  el.pgTabText.addEventListener('click', () => setPlaygroundMode('text'));
+  el.pgTabMedia.addEventListener('click', () => setPlaygroundMode('media'));
+  el.pgTabCheck.addEventListener('click', () => setPlaygroundMode('check'));
+  for (const input of [el.msgApiKey, el.msgTo, el.msgBody, el.mediaKind, el.mediaUrl, el.mediaCaption]) {
+    input.addEventListener('input', updateCurlPreview);
+    input.addEventListener('change', updateCurlPreview);
+  }
+
+  el.copyCurlBtn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(el.curlPreview.textContent);
+    showStatus('cURL snippet copied to clipboard.');
+  });
+
+  el.refreshBtn.addEventListener('click', () => loadAccounts().catch((e) => showStatus(e.message, 'error')));
+
+  el.createForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await apiFetch('/api/accounts', {
+        method: 'POST',
+        body: JSON.stringify({ label: el.accountLabel.value.trim() }),
+      });
+      el.accountLabel.value = '';
+      await loadAccounts();
+      await openQrModal(data.account.id);
+    } catch (err) {
+      showStatus(err.message, 'error');
+    }
+  });
+
+  el.sendForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { endpoint, apiKey, payload } = buildPlaygroundRequest();
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      el.pgResponse.textContent = JSON.stringify(data, null, 2);
+      el.pgResponse.classList.remove('hidden');
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      showStatus(state.playgroundMode === 'check' ? 'Number check completed.' : 'Message sent!');
+    } catch (err) {
+      showStatus(err.message, 'error');
+    }
+  });
+
+  const sidebarLogoutBtn = document.getElementById('sidebar-logout-btn');
+  if (sidebarLogoutBtn) {
+    sidebarLogoutBtn.addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      localStorage.removeItem('wa_api_token');
+      window.location.href = '/';
+    });
+  }
+
+  setPlaygroundMode('text');
+  loadAccounts().catch((err) => showStatus(err.message, 'error'));
+})();

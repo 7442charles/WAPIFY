@@ -1,0 +1,62 @@
+<%- include('partials/head', { title: 'Super Admin Sign In' }) %>
+<main class="flex-1 flex items-center justify-center px-4 py-12 bg-slate-950">
+  <div class="w-full max-w-md bg-slate-900 rounded-2xl border border-slate-800 p-8 shadow-2xl text-slate-100">
+    <div class="flex items-center gap-2.5 mb-6">
+      <span class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-brand-600 text-white text-sm font-extrabold">WF</span>
+      <span class="font-bold text-lg">WapFlow Admin Console</span>
+    </div>
+    <h1 class="text-2xl font-bold">Super Admin Sign In</h1>
+    <p class="mt-1 text-sm text-slate-400">Restricted to platform administrators configured in <code class="text-emerald-400">.env</code>.</p>
+
+    <div id="admin-auth-error" class="hidden mt-4 p-3 rounded-lg bg-red-950 border border-red-800 text-red-200 text-sm" role="alert"></div>
+
+    <form id="admin-login-form" class="mt-6 space-y-4" method="POST">
+      <div>
+        <label for="email" class="block text-sm font-semibold text-slate-300 mb-1">Admin Email</label>
+        <input id="email" type="email" autocomplete="email" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-800 text-white">
+      </div>
+      <div>
+        <label for="password" class="block text-sm font-semibold text-slate-300 mb-1">Password</label>
+        <input id="password" type="password" autocomplete="current-password" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-800 text-white">
+      </div>
+      <button type="submit" class="w-full py-3 rounded-lg bg-brand-600 text-white font-semibold hover:bg-brand-700 transition">
+        Sign In to Admin Console
+      </button>
+    </form>
+
+    <p class="mt-6 text-center text-xs text-slate-500">
+      <a href="/" class="hover:text-slate-300">← Back to public website</a>
+    </p>
+  </div>
+</main>
+
+<script>
+  const form = document.getElementById('admin-login-form');
+  const errEl = document.getElementById('admin-auth-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errEl.classList.add('hidden');
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('email').value.trim(),
+          password: document.getElementById('password').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Login failed');
+      if (data.user.role !== 'super_admin') {
+        throw new Error('This account does not have super_admin privileges.');
+      }
+      localStorage.setItem('wa_api_token', data.token);
+      window.location.href = '/admin';
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+    }
+  });
+</script>
+</body>
+</html>

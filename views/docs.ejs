@@ -1,0 +1,97 @@
+<%- include('partials/head', { title: 'API Documentation' }) %>
+<%- include('partials/navbar', { user }) %>
+
+<main class="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-12 space-y-10">
+  <div class="border-b border-slate-200 pb-6">
+    <span class="text-xs font-bold uppercase tracking-wider text-brand-600">Developer Documentation</span>
+    <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-1">WhatsApp REST API (v2)</h1>
+    <p class="mt-2 text-slate-600">Integrate WhatsApp messaging, media delivery, number validation, groups, and real-time webhooks into any application.</p>
+  </div>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-3">
+    <h2 class="text-xl font-bold text-slate-900">1. Authentication</h2>
+    <p class="text-sm text-slate-600">Every WhatsApp instance you connect in your <a href="/dashboard" class="text-brand-600 font-semibold underline">Client Dashboard</a> has its own API key. Pass it in the <code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">Authorization</code> header:</p>
+    <pre class="p-4 rounded-xl bg-slate-900 text-emerald-300 text-xs sm:text-sm overflow-x-auto"><code>Authorization: Bearer YOUR_API_KEY
+Content-Type: application/json</code></pre>
+  </section>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">2. Send a Text Message</h2>
+    <p class="text-sm text-slate-600"><code class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">POST /api/v2/messages</code></p>
+    <pre class="p-4 rounded-xl bg-slate-900 text-emerald-300 text-xs sm:text-sm overflow-x-auto"><code>curl -X POST http://localhost:3000/api/v2/messages \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+254712345678",
+    "type": "text",
+    "text": "Hi Jane,\nYour order *#1042* has shipped."
+  }'</code></pre>
+
+    <h3 class="text-sm font-bold text-slate-800 pt-2">Node.js (fetch) Example</h3>
+    <pre class="p-4 rounded-xl bg-slate-900 text-sky-300 text-xs sm:text-sm overflow-x-auto"><code>const response = await fetch('http://localhost:3000/api/v2/messages', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer YOUR_API_KEY',
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    to: '+254712345678',
+    type: 'text',
+    text: 'Hello from Node.js!',
+  }),
+});
+const data = await response.json();
+console.log(data);</code></pre>
+  </section>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">3. Send a Media Message</h2>
+    <p class="text-sm text-slate-600"><code class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">POST /api/v2/messages</code> with <code class="px-1.5 py-0.5 rounded bg-slate-100">"type": "media"</code></p>
+    <pre class="p-4 rounded-xl bg-slate-900 text-emerald-300 text-xs sm:text-sm overflow-x-auto"><code>{
+  "to": "+254712345678",
+  "type": "media",
+  "media": {
+    "kind": "image",
+    "url": "https://example.com/receipt.png",
+    "file_name": "receipt.png",
+    "caption": "Here is your receipt"
+  }
+}</code></pre>
+  </section>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">4. Check if a Number is on WhatsApp</h2>
+    <p class="text-sm text-slate-600"><code class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">POST /api/v2/numbers/check</code></p>
+    <pre class="p-4 rounded-xl bg-slate-900 text-emerald-300 text-xs sm:text-sm overflow-x-auto"><code>{
+  "phone": "+254712345678"
+}</code></pre>
+  </section>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">5. Group Management</h2>
+    <ul class="text-sm text-slate-600 space-y-1.5 list-disc pl-5">
+      <li><code>GET /api/v2/groups</code> — List connected WhatsApp groups</li>
+      <li><code>GET /api/v2/groups/:id</code> — Get group info &amp; participants</li>
+      <li><code>POST /api/v2/groups/:id/participants</code> — Add 1–50 phone numbers</li>
+      <li><code>PATCH /api/v2/groups/:id/settings</code> — Update <code>messagesAdminsOnly</code> / <code>infoAdminsOnly</code></li>
+      <li><code>GET /api/v2/groups/:id/invite-code</code> &amp; <code>POST /api/v2/groups/:id/invite-code/revoke</code></li>
+    </ul>
+  </section>
+
+  <section class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+    <h2 class="text-xl font-bold text-slate-900">6. Incoming Webhooks</h2>
+    <p class="text-sm text-slate-600">Save a Webhook URL on any WhatsApp instance in your dashboard. When a message arrives, we send an HTTP <code>POST</code> JSON payload to your server (respond with <code>200 OK</code> within 10 seconds):</p>
+    <pre class="p-4 rounded-xl bg-slate-900 text-amber-300 text-xs sm:text-sm overflow-x-auto"><code>{
+  "from": "254712345678",
+  "body": "Hi, is my order ready?",
+  "sender_name": "Jane",
+  "hasMedia": false,
+  "mediaCaption": null,
+  "mediaType": null,
+  "mediaUrl": null,
+  "timestamp": 1734400000
+}</code></pre>
+  </section>
+</main>
+
+<%- include('partials/footer') %>

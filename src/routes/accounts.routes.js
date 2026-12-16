@@ -1,0 +1,278 @@
+const crypto = require('crypto');
+const express = require('express');
+const pool = require('../config/database');
+const { authenticateJWT } = require('../middleware/auth');
+const { logActivity } = require('../services/activityLogger');
+const {
+  startSession,
+  getSessionState,
+  destroySession,
+} = require('../services/whatsappManager');
+
+const router = express.Router();
+
+router.use(authenticateJWT);
+
+function generateApiKey() {
+  return `wa_${crypto.randomBytes(32).toString('hex')}`;
+}
+
+function generateSessionId(userId) {
+  return `u${userId}_${crypto.randomBytes(8).toString('hex')}`;
+}
+
+/**
+ * List all WhatsApp accounts for the authenticated user,
+ * including total count and connected count.
+ */
+router.get('/', async (req, res) => {
+  try {
+    const [accounts] = await pool.query(
+      `SELECT id, label, session_id, phone_number, status, api_key, webhook_url, last_connected_at, created_at
+       FROM whatsapp_accounts
+       WHERE user_id = ?
+       ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+
+    const connectedCount = accounts.filter((a) => a.status === 'connected').length;
+
+    return res.json({
+      totalAccounts: accounts.length,
+      connectedCount,
+      maxAccounts: req.user.role === 'super_admin' ? 999 : Number(req.user.max_accounts || 1),
+      plan: {
+        slug: req.user.plan_slug || 'trial',
+        name: req.user.plan_name || 'Free Trial',
+        expiresAt: req.user.plan_expires_at,
+      },
+      accounts,
+    });
+  } catch (err) {
+    console.error('List accounts error:', err);
+    return res.status(500).json({ error: 'Failed to list WhatsApp accounts' });
+  }
+});
+
+/**
+ * Create a new WhatsApp account connection, generate its API key,
+ * and start the whatsapp-web.js QR pairing session.
+ */
+router.post('/', async (req, res) => {
+  try {
+    if (req.user.role !== 'super_admin') {
+      if (req.user.plan_expires_at && new Date(req.user.plan_expires_at) < new Date()) {
+        return res.status(403).json({
+          error: 'Your subscription plan has expired. Please upgrade or renew on the Pricing page.',
+        });
+      }
+      const maxAccounts = Number(req.user.max_accounts || 1);
+      const [[countRow]] = await pool.query(
+        'SELECT COUNT(*) AS cnt FROM whatsapp_accounts WHERE user_id = ?',
+        [req.user.id]
+      );
+      if (Number(countRow.cnt) >= maxAccounts) {
+        return res.status(403).json({
+          error: `Plan limit reached (${countRow.cnt}/${maxAccounts} WhatsApp accounts). Upgrade your plan on /pricing to connect more numbers.`,
+        });
+      }
+    }
+
+    const label = String(req.body?.label || 'WhatsApp Account').trim().slice(0, 100) || 'WhatsApp Account';
+    const sessionId = generateSessionId(req.user.id);
+    const apiKey = generateApiKey();
+
+    const [result] = await pool.query(
+      `INSERT INTO whatsapp_accounts (user_id, session_id, label, status, api_key)
+       VALUES (?, ?, ?, 'disconnected', ?)`,
+      [req.user.id, sessionId, label, apiKey]
+    );
+
+    const [rows] = await pool.query('SELECT * FROM whatsapp_accounts WHERE id = ?', [
+      result.insertId,
+    ]);
+    const account = rows[0];
+
+    await logActivity({
+      userId: req.user.id,
+      whatsappAccountId: account.id,
+      action: 'WA_SESSION_CREATED',
+      details: { label, sessionId },
+      ipAddress: req.ip,
+    });
+
+    // Kick off whatsapp-web.js initialization in background
+    startSession(account).catch((err) =>
+      console.error(`Error starting session ${account.id}:`, err.message)
+    );
+
+    return res.status(201).json({
+      account: {
+        id: account.id,
+        label: account.label,
+        session_id: account.session_id,
+        phone_number: account.phone_number,
+        status: account.status,
+        api_key: account.api_key,
+        created_at: account.created_at,
+      },
+      message: 'WhatsApp session initialized. Poll GET /api/accounts/:id/qr to scan the QR code.',
+    });
+  } catch (err) {
+    console.error('Create account error:', err);
+    return res.status(500).json({ error: 'Failed to create WhatsApp account' });
+  }
+});
+
+/**
+ * Get the current QR code (as data URL) and live status for an account.
+ */
+router.get('/:id/qr', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+
+    const account = rows[0];
+    let session = getSessionState(account.id);
+
+    if (!session && account.status !== 'connected') {
+      session = await startSession(account);
+    }
+
+    return res.json({
+      id: account.id,
+      status: session?.status || account.status,
+      phoneNumber: account.phone_number,
+      qrDataUrl: session?.qrDataUrl || null,
+    });
+  } catch (err) {
+    console.error('Get QR error:', err);
+    return res.status(500).json({ error: 'Failed to retrieve QR code' });
+  }
+});
+
+/**
+ * Regenerate API key for a specific WhatsApp account.
+ */
+router.post('/:id/regenerate-key', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT id FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+
+    const newApiKey = generateApiKey();
+    await pool.query('UPDATE whatsapp_accounts SET api_key = ? WHERE id = ?', [
+      newApiKey,
+      accountId,
+    ]);
+
+    await logActivity({
+      userId: req.user.id,
+      whatsappAccountId: accountId,
+      action: 'API_KEY_REGENERATED',
+      ipAddress: req.ip,
+    });
+
+    return res.json({ id: accountId, api_key: newApiKey });
+  } catch (err) {
+    console.error('Regenerate key error:', err);
+    return res.status(500).json({ error: 'Failed to regenerate API key' });
+  }
+});
+
+/**
+ * Configure or clear webhook URL for incoming WhatsApp messages.
+ */
+router.patch('/:id/webhook', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const rawUrl = String(req.body?.webhook_url || '').trim();
+
+    if (rawUrl) {
+      let parsed;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        return res.status(400).json({ error: 'Invalid webhook URL' });
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return res.status(400).json({ error: 'Webhook URL must use http or https' });
+      }
+    }
+
+    const [rows] = await pool.query(
+      'SELECT id FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+
+    const webhookUrl = rawUrl || null;
+    await pool.query('UPDATE whatsapp_accounts SET webhook_url = ? WHERE id = ?', [
+      webhookUrl,
+      accountId,
+    ]);
+
+    await logActivity({
+      userId: req.user.id,
+      whatsappAccountId: accountId,
+      action: 'WEBHOOK_UPDATED',
+      details: { webhookUrl },
+      ipAddress: req.ip,
+    });
+
+    return res.json({ id: accountId, webhook_url: webhookUrl });
+  } catch (err) {
+    console.error('Update webhook error:', err);
+    return res.status(500).json({ error: 'Failed to update webhook URL' });
+  }
+});
+
+/**
+ * Disconnect and delete a WhatsApp account.
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT id, session_id, label FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+
+    const account = rows[0];
+    await destroySession(account.id, account.session_id, { removeAuthData: true });
+    await pool.query('DELETE FROM whatsapp_accounts WHERE id = ?', [account.id]);
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'WA_ACCOUNT_DELETED',
+      details: { accountId: account.id, label: account.label },
+      ipAddress: req.ip,
+    });
+
+    return res.json({ deleted: true, id: account.id });
+  } catch (err) {
+    console.error('Delete account error:', err);
+    return res.status(500).json({ error: 'Failed to delete WhatsApp account' });
+  }
+});
+
+module.exports = router;
