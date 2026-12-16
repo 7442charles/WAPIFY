@@ -1,6 +1,9 @@
+const crypto = require('crypto');
 const express = require('express');
 const pool = require('../config/database');
 const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
+const { logActivity } = require('../services/activityLogger');
+const { destroySession } = require('../services/whatsappManager');
 
 const router = express.Router();
 
@@ -106,17 +109,99 @@ router.patch('/users/:id/plan', async (req, res) => {
  */
 router.get('/accounts', async (req, res) => {
   try {
-    const [accounts] = await pool.query(
+    const [rows] = await pool.query(
       `SELECT wa.id, wa.user_id, u.email AS user_email, wa.label, wa.session_id,
-              wa.phone_number, wa.status, wa.last_connected_at, wa.created_at
+              wa.phone_number, wa.status, wa.api_key, wa.last_connected_at, wa.created_at
        FROM whatsapp_accounts wa
        JOIN users u ON u.id = wa.user_id
        ORDER BY wa.created_at DESC`
     );
+    const accounts = rows.map((r) => ({
+      ...r,
+      api_key_preview: r.api_key ? `${r.api_key.slice(0, 10)}...${r.api_key.slice(-6)}` : '-',
+      api_key: undefined,
+    }));
     return res.json({ accounts });
   } catch (err) {
     console.error('Admin accounts error:', err);
     return res.status(500).json({ error: 'Failed to load accounts' });
+  }
+});
+
+/**
+ * Super admin can revoke (rotate) the API key of any WhatsApp instance.
+ */
+router.post('/accounts/:id/revoke-key', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT id, user_id, label, phone_number FROM whatsapp_accounts WHERE id = ? LIMIT 1',
+      [accountId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp instance not found' });
+    }
+
+    const account = rows[0];
+    const newApiKey = `wa_${crypto.randomBytes(32).toString('hex')}`;
+    await pool.query('UPDATE whatsapp_accounts SET api_key = ? WHERE id = ?', [
+      newApiKey,
+      accountId,
+    ]);
+
+    await logActivity({
+      userId: req.user.id,
+      whatsappAccountId: accountId,
+      action: 'ADMIN_REVOKED_API_KEY',
+      details: { targetUserId: account.user_id, label: account.label, phoneNumber: account.phone_number },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      ok: true,
+      id: accountId,
+      api_key_preview: `${newApiKey.slice(0, 10)}...${newApiKey.slice(-6)}`,
+    });
+  } catch (err) {
+    console.error('Admin revoke key error:', err);
+    return res.status(500).json({ error: 'Failed to revoke API key' });
+  }
+});
+
+/**
+ * Super admin can revoke (disconnect & delete) any WhatsApp instance/number.
+ */
+router.delete('/accounts/:id', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT id, user_id, session_id, label, phone_number FROM whatsapp_accounts WHERE id = ? LIMIT 1',
+      [accountId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp instance not found' });
+    }
+
+    const account = rows[0];
+    await destroySession(account.id, account.session_id, { removeAuthData: true });
+    await pool.query('DELETE FROM whatsapp_accounts WHERE id = ?', [account.id]);
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'ADMIN_REVOKED_INSTANCE',
+      details: {
+        revokedAccountId: account.id,
+        targetUserId: account.user_id,
+        label: account.label,
+        phoneNumber: account.phone_number,
+      },
+      ipAddress: req.ip,
+    });
+
+    return res.json({ ok: true, id: account.id });
+  } catch (err) {
+    console.error('Admin revoke instance error:', err);
+    return res.status(500).json({ error: 'Failed to revoke WhatsApp instance' });
   }
 });
 
