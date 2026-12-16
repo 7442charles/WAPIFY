@@ -3,13 +3,28 @@ const config = require('./src/config/env');
 const { initDatabase } = require('./src/db/init');
 const { restoreExistingSessions } = require('./src/services/whatsappManager');
 
+async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await initDatabase();
+      return;
+    } catch (err) {
+      if (attempt === maxAttempts) throw err;
+      console.warn(
+        `MySQL not ready (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delayMs / 1000}s...`
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 async function startServer() {
   try {
-    await initDatabase();
+    await initDatabaseWithRetry();
     console.log(`Connected to MySQL database "${config.db.database}" and verified schema.`);
 
-    app.listen(config.port, () => {
-      console.log(`WhatsApp API server running on http://localhost:${config.port}`);
+    app.listen(config.port, '0.0.0.0', () => {
+      console.log(`Ping Bridge server running on http://0.0.0.0:${config.port}`);
     });
 
     await restoreExistingSessions();

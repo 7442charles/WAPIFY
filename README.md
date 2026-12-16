@@ -1,6 +1,16 @@
-# Multi-Tenant WhatsApp API
+# Ping Bridge — Multi-Tenant WhatsApp API
 
-Unofficial multi-tenant WhatsApp API built with Node.js, Express, `whatsapp-web.js`, and MySQL (`webwhatsapp`).
+Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, `whatsapp-web.js`, and MySQL (`webwhatsapp`).
+
+## Docker Production Deployment (Port 5050)
+
+The included `Dockerfile` and `docker-compose.yml` bundle Ping Bridge with Chromium, MySQL 8, persistent volumes (`mysql_data`, `wwebjs_auth`, `wwebjs_cache`), and `restart: unless-stopped`:
+
+```bash
+docker compose up -d --build
+```
+
+Once running, Ping Bridge is exposed on `http://localhost:5050`.
 
 ## Features
 
