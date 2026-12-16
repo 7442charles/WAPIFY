@@ -1,5 +1,6 @@
 const express = require('express');
 const pool = require('../config/database');
+const config = require('../config/env');
 const { optionalAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -24,7 +25,7 @@ router.get('/pricing', async (req, res) => {
 });
 
 router.get('/docs', (req, res) => {
-  res.render('docs', { user: req.user });
+  res.render('docs', { user: req.user, baseUrl: config.baseUrl });
 });
 
 router.get('/login', (req, res) => {

@@ -124,6 +124,10 @@ async function startSession(account) {
 
   client.on('message', async (msg) => {
     try {
+      if (msg.fromMe || !msg.from || msg.from.endsWith('@g.us') || msg.from === 'status@broadcast') {
+        return;
+      }
+
       const [rows] = await pool.query(
         'SELECT webhook_url FROM whatsapp_accounts WHERE id = ? LIMIT 1',
         [account.id]
@@ -131,31 +135,69 @@ async function startSession(account) {
       const webhookUrl = rows[0]?.webhook_url;
       if (!webhookUrl) return;
 
+      const supportedMediaTypes = new Set(['image', 'video', 'audio', 'document', 'location']);
+      const rawType = msg.type === 'ptt' ? 'audio' : msg.type;
+      const hasMedia = Boolean(msg.hasMedia) || (rawType && rawType !== 'chat');
+      const mediaType = hasMedia
+        ? (supportedMediaTypes.has(rawType) ? rawType : 'unsupported')
+        : null;
+
       const contact = await msg.getContact().catch(() => null);
       const payload = {
-        from: (msg.from || '').replace(/@c\.us$/, ''),
-        body: msg.body || '',
+        from: msg.from.replace(/@c\.us$/, ''),
+        body: hasMedia ? '' : (msg.body || ''),
         sender_name: contact?.pushname || contact?.name || null,
-        hasMedia: Boolean(msg.hasMedia),
-        mediaCaption: msg.hasMedia ? msg.body || null : null,
-        mediaType: msg.hasMedia ? msg.type || null : null,
+        hasMedia,
+        mediaCaption: hasMedia ? (msg.body || null) : null,
+        mediaType,
         mediaUrl: null,
         timestamp: msg.timestamp || Math.floor(Date.now() / 1000),
       };
 
-      const res = await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(10000),
-      });
+      const retryDelays = [5000, 30000, 120000];
+      const deliver = async (attempt = 0) => {
+        try {
+          const res = await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(10000),
+          });
+          if (res.ok) {
+            await logActivity({
+              userId: account.user_id,
+              whatsappAccountId: account.id,
+              action: 'WEBHOOK_DELIVERED',
+              details: { webhookUrl, statusCode: res.status, from: payload.from },
+            });
+            return;
+          }
+          const shouldRetry = res.status === 429 || res.status >= 500;
+          if (shouldRetry && attempt < retryDelays.length) {
+            setTimeout(() => deliver(attempt + 1), retryDelays[attempt]);
+            return;
+          }
+          await logActivity({
+            userId: account.user_id,
+            whatsappAccountId: account.id,
+            action: 'WEBHOOK_FAILED',
+            details: { webhookUrl, statusCode: res.status, from: payload.from },
+          });
+        } catch (err) {
+          if (attempt < retryDelays.length) {
+            setTimeout(() => deliver(attempt + 1), retryDelays[attempt]);
+            return;
+          }
+          await logActivity({
+            userId: account.user_id,
+            whatsappAccountId: account.id,
+            action: 'WEBHOOK_FAILED',
+            details: { webhookUrl, error: err.message, from: payload.from },
+          });
+        }
+      };
 
-      await logActivity({
-        userId: account.user_id,
-        whatsappAccountId: account.id,
-        action: res.ok ? 'WEBHOOK_DELIVERED' : 'WEBHOOK_FAILED',
-        details: { webhookUrl, statusCode: res.status, from: payload.from },
-      });
+      deliver(0);
     } catch (err) {
       await logActivity({
         userId: account.user_id,
