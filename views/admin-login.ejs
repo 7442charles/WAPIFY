@@ -1,32 +1,53 @@
 <%- include('partials/head', { title: 'Super Admin Sign In' }) %>
-<main class="flex-1 flex items-center justify-center px-4 py-12 bg-slate-950">
-  <div class="w-full max-w-md bg-slate-900 rounded-2xl border border-slate-800 p-8 shadow-2xl text-slate-100">
-    <div class="flex items-center gap-2.5 mb-6">
-      <span class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-brand-600 text-white text-sm font-extrabold">PB</span>
-      <span class="font-bold text-lg">Ping Bridge Admin</span>
-    </div>
-    <h1 class="text-2xl font-bold">Super Admin Sign In</h1>
-    <p class="mt-1 text-sm text-slate-400">Restricted to platform administrators configured in <code class="text-emerald-400">.env</code>.</p>
-
-    <div id="admin-auth-error" class="hidden mt-4 p-3 rounded-lg bg-red-950 border border-red-800 text-red-200 text-sm" role="alert"></div>
-
-    <form id="admin-login-form" class="mt-6 space-y-4" method="POST">
-      <div>
-        <label for="email" class="block text-sm font-semibold text-slate-300 mb-1">Admin Email</label>
-        <input id="email" type="email" autocomplete="email" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-800 text-white">
+<main class="relative isolate flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
+  <div class="soft-grid absolute inset-0 -z-10" aria-hidden="true"></div>
+  <div class="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5 md:grid-cols-[1fr_1fr]">
+    <aside class="relative hidden overflow-hidden bg-[#132a38] p-10 text-white md:flex md:flex-col md:justify-between lg:p-12">
+      <div class="absolute -right-20 -top-16 h-64 w-64 rounded-full bg-brand-500/20 blur-3xl" aria-hidden="true"></div>
+      <a href="/" class="relative inline-flex items-center gap-3 font-bold tracking-tight text-white">
+        <span class="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-xl text-sm">PB</span>
+        Ping Bridge
+      </a>
+      <div class="relative">
+        <p class="eyebrow !text-emerald-300">Platform operations</p>
+        <h1 class="mt-4 text-3xl font-bold leading-tight tracking-tight">A clear view of your messaging platform.</h1>
+        <p class="mt-4 text-sm leading-7 text-slate-300">Review users, connected instances, platform activity, and message outcomes from the admin console.</p>
       </div>
-      <div>
-        <label for="password" class="block text-sm font-semibold text-slate-300 mb-1">Password</label>
-        <input id="password" type="password" autocomplete="current-password" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-700 bg-slate-800 text-white">
-      </div>
-      <button type="submit" class="w-full py-3 rounded-lg bg-brand-600 text-white font-semibold hover:bg-brand-700 transition">
-        Sign In to Admin Console
-      </button>
-    </form>
+      <p class="relative border-t border-white/10 pt-5 text-xs text-slate-400">Authorized platform administrators only.</p>
+    </aside>
 
-    <p class="mt-6 text-center text-xs text-slate-500">
-      <a href="/" class="hover:text-slate-300">← Back to public website</a>
-    </p>
+    <section class="p-6 sm:p-9 lg:p-12">
+      <div class="flex items-center justify-between gap-4">
+        <a href="/" class="md:hidden inline-flex items-center gap-2.5 font-bold text-slate-900">
+          <span class="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs text-white">PB</span>
+          Ping Bridge
+        </a>
+        <%- include('partials/theme-toggle') %>
+      </div>
+      <p class="eyebrow mt-6 md:mt-0">Administrator access</p>
+      <h2 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Sign in to the console</h2>
+      <p class="mt-2 text-sm leading-6 text-slate-600">Use your platform administrator account to continue.</p>
+
+      <div id="admin-auth-error" class="hidden mt-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm" role="alert"></div>
+
+      <form id="admin-login-form" class="mt-7 space-y-4" method="POST">
+        <div>
+          <label for="email" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Admin email</label>
+          <input id="email" type="email" autocomplete="email" placeholder="admin@company.com" required class="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm">
+        </div>
+        <div>
+          <label for="password" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Password</label>
+          <input id="password" type="password" autocomplete="current-password" placeholder="Enter your password" required class="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm">
+        </div>
+        <button type="submit" class="w-full py-3.5 rounded-xl bg-brand-600 text-white font-semibold text-sm shadow-lg shadow-brand-900/10 hover:bg-brand-700 transition">
+          Continue to admin console <span class="ml-1" aria-hidden="true">→</span>
+        </button>
+      </form>
+
+      <p class="mt-6 text-center text-sm text-slate-500">
+        <a href="/" class="font-semibold text-brand-700 hover:underline">← Back to Ping Bridge</a>
+      </p>
+    </section>
   </div>
 </main>
 

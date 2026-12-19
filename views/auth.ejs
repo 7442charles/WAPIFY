@@ -1,54 +1,81 @@
 <%- include('partials/head', { title: mode === 'register' ? 'Create Client Account' : 'Client Sign In' }) %>
 <%- include('partials/navbar', { user }) %>
 
-<main class="flex-1 flex items-center justify-center px-4 py-12">
-  <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-8 shadow-sm">
-    <h1 class="text-2xl font-bold text-slate-900">
-      <%= mode === 'register' ? 'Create your client account' : 'Sign in to your account' %>
-    </h1>
-    <p class="mt-1 text-sm text-slate-600">
-      <%= mode === 'register' ? 'Includes a 3-day free trial with 1 WhatsApp instance.' : 'Manage your WhatsApp connections, API keys, and webhooks.' %>
-    </p>
+<main class="relative isolate flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
+  <div class="soft-grid absolute inset-0 -z-10" aria-hidden="true"></div>
+  <div class="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-900/5 md:grid-cols-[0.9fr_1.1fr]">
+    <aside class="relative hidden overflow-hidden bg-[#132a38] p-10 text-white md:flex md:flex-col md:justify-between lg:p-12">
+      <div class="absolute -right-20 -top-16 h-64 w-64 rounded-full bg-brand-500/20 blur-3xl" aria-hidden="true"></div>
+      <div class="relative">
+        <a href="/" class="inline-flex items-center gap-3 font-bold tracking-tight text-white">
+          <span class="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-xl text-sm">PB</span>
+          Ping Bridge
+        </a>
+        <p class="eyebrow mt-14 !text-emerald-300"><%= mode === 'register' ? 'A better way to get started' : 'Welcome back' %></p>
+        <h2 class="mt-4 text-3xl font-bold leading-tight tracking-tight"><%= mode === 'register' ? 'Your WhatsApp API workspace starts here.' : 'Your messaging operations, all in one place.' %></h2>
+        <p class="mt-4 text-sm leading-7 text-slate-300"><%= mode === 'register' ? 'Pair an account, manage separate instances, and connect your backend with a simple API.' : 'Manage your connected numbers, API keys, and incoming message webhooks.' %></p>
+      </div>
+      <div class="relative space-y-3 border-t border-white/10 pt-6 text-sm text-slate-300">
+        <p><span class="mr-2 text-emerald-300">✓</span> Per-instance credentials</p>
+        <p><span class="mr-2 text-emerald-300">✓</span> Simple API quickstarts</p>
+        <p><span class="mr-2 text-emerald-300">✓</span> A focused workspace for your team</p>
+      </div>
+    </aside>
 
-    <div id="auth-error" class="hidden mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm" role="alert"></div>
+    <section class="p-6 sm:p-9 lg:p-12">
+      <a href="/" class="md:hidden inline-flex items-center gap-2.5 font-bold text-slate-900">
+        <span class="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs text-white">PB</span>
+        Ping Bridge
+      </a>
+      <p class="eyebrow mt-6 md:mt-0"><%= mode === 'register' ? 'Create your account' : 'Client workspace' %></p>
+      <h1 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+        <%= mode === 'register' ? 'Get started with Ping Bridge' : 'Sign in to your account' %>
+      </h1>
+      <p class="mt-2 text-sm leading-6 text-slate-600">
+        <%= mode === 'register' ? 'Create your workspace and start with a 3-day trial.' : 'Pick up where you left off and manage your WhatsApp connections.' %>
+      </p>
 
-    <form id="client-auth-form" class="mt-6 space-y-4" method="POST">
-      <% if (mode === 'register') { %>
+      <div id="auth-error" class="hidden mt-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm" role="alert"></div>
+
+      <form id="client-auth-form" class="mt-7 space-y-4" method="POST">
+        <% if (mode === 'register') { %>
+          <div>
+            <label for="account_type" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Account type</label>
+            <select id="account_type" name="account_type" class="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900">
+              <option value="individual">Individual / Developer</option>
+              <option value="business">Business / Company</option>
+            </select>
+          </div>
+          <div id="company-wrap" class="hidden">
+            <label for="company_name" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Business name</label>
+            <input id="company_name" name="company_name" type="text" placeholder="Acme Ltd" class="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm">
+          </div>
+        <% } %>
+
         <div>
-          <label for="account_type" class="block text-sm font-semibold text-slate-700 mb-1">Account Type</label>
-          <select id="account_type" name="account_type" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-900">
-            <option value="individual">Individual / Developer</option>
-            <option value="business">Business / Company</option>
-          </select>
+          <label for="email" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="you@company.com" required class="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm">
         </div>
-        <div id="company-wrap" class="hidden">
-          <label for="company_name" class="block text-sm font-semibold text-slate-700 mb-1">Business Name</label>
-          <input id="company_name" name="company_name" type="text" placeholder="Acme Ltd" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
+
+        <div>
+          <label for="password" class="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">Password</label>
+          <input id="password" name="password" type="password" autocomplete="<%= mode === 'register' ? 'new-password' : 'current-password' %>" minlength="6" placeholder="At least 6 characters" required class="w-full px-3.5 py-3 rounded-xl border border-slate-200 text-sm">
         </div>
-      <% } %>
 
-      <div>
-        <label for="email" class="block text-sm font-semibold text-slate-700 mb-1">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
-      </div>
+        <button type="submit" class="w-full py-3.5 rounded-xl bg-brand-600 text-white font-semibold text-sm shadow-lg shadow-brand-900/10 hover:bg-brand-700 transition">
+          <%= mode === 'register' ? 'Create account & start trial' : 'Sign in to workspace' %>
+          <span class="ml-1" aria-hidden="true">→</span>
+        </button>
+      </form>
 
-      <div>
-        <label for="password" class="block text-sm font-semibold text-slate-700 mb-1">Password</label>
-        <input id="password" name="password" type="password" autocomplete="<%= mode === 'register' ? 'new-password' : 'current-password' %>" minlength="6" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300">
-      </div>
-
-      <button type="submit" class="w-full py-3 rounded-lg bg-brand-600 text-white font-semibold hover:bg-brand-700 transition">
-        <%= mode === 'register' ? 'Create Account & Start Trial' : 'Sign In' %>
-      </button>
-    </form>
-
-    <p class="mt-6 text-center text-sm text-slate-600">
-      <% if (mode === 'register') { %>
-        Already have an account? <a href="/login" class="text-brand-600 font-semibold hover:underline">Sign in</a>
-      <% } else { %>
-        New to Ping Bridge? <a href="/register" class="text-brand-600 font-semibold hover:underline">Start 3-day free trial</a>
-      <% } %>
-    </p>
+      <p class="mt-6 text-center text-sm text-slate-600">
+        <% if (mode === 'register') { %>
+          Already have an account? <a href="/login" class="font-semibold text-brand-700 hover:underline">Sign in</a>
+        <% } else { %>
+          New to Ping Bridge? <a href="/register" class="font-semibold text-brand-700 hover:underline">Create an account</a>
+        <% } %>
+      </p>
+    </section>
   </div>
 </main>
 

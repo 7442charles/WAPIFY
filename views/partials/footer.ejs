@@ -1,11 +1,13 @@
-<footer class="bg-slate-900 text-slate-300 mt-auto">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
-    <div class="flex items-center gap-2">
-      <span class="inline-flex items-center justify-center w-7 h-7 rounded bg-brand-600 text-white text-xs font-bold">PB</span>
-      <span class="font-semibold text-white">Ping Bridge</span>
-      <span class="text-slate-400">— Multi-Tenant WhatsApp REST API</span>
+<footer class="site-footer text-slate-300 mt-auto">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-5 text-sm">
+    <div class="flex items-center gap-3">
+      <span class="brand-mark inline-flex items-center justify-center w-9 h-9 rounded-xl text-white text-xs font-bold">PB</span>
+      <div>
+        <span class="block font-semibold text-white">Ping Bridge</span>
+        <span class="text-xs text-slate-400">WhatsApp messaging infrastructure</span>
+      </div>
     </div>
-    <div class="flex items-center gap-6">
+    <div class="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-slate-400">
       <a href="/pricing" class="hover:text-white transition">Pricing</a>
       <a href="/docs" class="hover:text-white transition">API Docs</a>
       <a href="/login" class="hover:text-white transition">Client Login</a>
@@ -14,12 +16,26 @@
   </div>
 </footer>
 <script>
-  const navLogoutBtn = document.getElementById('nav-logout-btn');
-  if (navLogoutBtn) {
-    navLogoutBtn.addEventListener('click', async () => {
+  const navLogoutButtons = [
+    document.getElementById('nav-logout-btn'),
+    document.getElementById('mobile-nav-logout-btn'),
+  ].filter(Boolean);
+  for (const button of navLogoutButtons) {
+    button.addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       localStorage.removeItem('wa_api_token');
       window.location.href = '/';
+    });
+  }
+
+  const mobileNavToggle = document.getElementById('mobile-nav-toggle');
+  const mobileNavPanel = document.getElementById('mobile-nav-panel');
+  if (mobileNavToggle && mobileNavPanel) {
+    mobileNavToggle.addEventListener('click', () => {
+      const isExpanded = mobileNavToggle.getAttribute('aria-expanded') === 'true';
+      mobileNavToggle.setAttribute('aria-expanded', String(!isExpanded));
+      mobileNavToggle.setAttribute('aria-label', isExpanded ? 'Open navigation' : 'Close navigation');
+      mobileNavPanel.hidden = isExpanded;
     });
   }
 </script>

@@ -1,11 +1,11 @@
 <%- include('partials/head', { title: 'Client Dashboard' }) %>
 
-<div class="min-h-screen flex bg-slate-100">
+<div class="dashboard-layout min-h-screen flex bg-slate-50">
   <!-- Sidebar -->
-  <aside class="hidden lg:flex lg:w-64 lg:flex-col bg-white border-r border-slate-200 sticky top-0 h-screen">
+  <aside class="dashboard-sidebar hidden lg:flex lg:w-64 lg:flex-col border-r sticky top-0 h-screen">
     <div class="h-16 px-6 flex items-center gap-2.5 border-b border-slate-200">
       <a href="/" class="flex items-center gap-2.5 font-bold text-lg text-slate-900">
-        <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand-600 text-white text-xs font-extrabold">PB</span>
+        <span class="brand-mark inline-flex items-center justify-center w-9 h-9 rounded-xl text-white text-xs font-extrabold">PB</span>
         <span>Ping Bridge</span>
       </a>
     </div>
@@ -42,15 +42,17 @@
   <!-- Main Workspace -->
   <div class="flex-1 flex flex-col min-w-0">
     <!-- Top Header -->
-    <header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <header class="site-header h-16 border-b px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
       <div class="flex items-center gap-3">
-        <a href="/" class="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg bg-brand-600 text-white text-xs font-extrabold">PB</a>
+        <a href="/" class="brand-mark lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl text-white text-xs font-extrabold">PB</a>
         <div>
-          <h1 class="text-base sm:text-lg font-bold text-slate-900">Client Workspace</h1>
+          <p class="eyebrow hidden sm:block">Ping Bridge</p>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900">Client workspace</h1>
         </div>
       </div>
 
       <div class="flex items-center gap-3">
+        <%- include('partials/theme-toggle') %>
         <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold">
           <%= user.plan_name || 'Free Trial' %> Plan
         </span>
@@ -60,12 +62,19 @@
       </div>
     </header>
 
+    <nav class="mobile-workspace-nav lg:hidden flex gap-2 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2.5" aria-label="Workspace navigation">
+      <a href="#instances" class="shrink-0 rounded-lg bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-700">Instances</a>
+      <a href="#playground" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">API playground</a>
+      <a href="/docs" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">API docs</a>
+      <a href="/pricing" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Plans</a>
+    </nav>
+
     <main class="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-8">
       <div id="dash-status" class="hidden p-4 rounded-xl text-sm font-medium" role="status" aria-live="polite"></div>
 
       <!-- KPI Row -->
       <section class="grid sm:grid-cols-3 gap-5">
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="workspace-card p-6">
           <div class="flex items-center justify-between">
             <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Plan</span>
             <a href="/pricing" class="text-xs font-semibold text-brand-600 hover:underline">Change</a>
@@ -76,7 +85,7 @@
           </p>
         </div>
 
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="workspace-card p-6">
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Connected Numbers</span>
           <div class="mt-2 flex items-baseline gap-2">
             <strong id="stat-connected" class="text-3xl font-extrabold text-brand-600">0</strong>
@@ -85,7 +94,7 @@
           <p class="mt-1 text-xs text-slate-500">Persistent WhatsApp Web sessions</p>
         </div>
 
-        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="workspace-card p-6">
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Instance Quota</span>
           <strong id="stat-quota" class="block mt-2 text-3xl font-extrabold text-slate-900">0 / <%= user.max_accounts || 1 %></strong>
           <div class="mt-2.5 w-full h-2 rounded-full bg-slate-100 overflow-hidden">
@@ -95,7 +104,7 @@
       </section>
 
       <!-- Instances Management -->
-      <section id="instances" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+      <section id="instances" class="workspace-card p-5 sm:p-6 space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
             <h2 class="text-lg font-bold text-slate-900">WhatsApp Instances &amp; API Keys</h2>
@@ -106,7 +115,7 @@
           </button>
         </div>
 
-        <form id="create-account-form" class="flex flex-wrap items-end gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200" method="POST">
+        <form id="create-account-form" class="flex flex-wrap items-end gap-3 bg-slate-50/80 p-4 rounded-xl border border-slate-200" method="POST">
           <div class="flex-1 min-w-[220px]">
             <label for="account-label" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">New Instance Label</label>
             <input id="account-label" name="label" type="text" placeholder="e.g. Sales Support Line" maxlength="100" required class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm">
@@ -120,7 +129,7 @@
       </section>
 
       <!-- API Playground -->
-      <section id="playground" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+      <section id="playground" class="workspace-card p-5 sm:p-6 space-y-5">
         <div class="border-b border-slate-100 pb-4">
           <h2 class="text-lg font-bold text-slate-900">API Playground (v2)</h2>
           <p class="text-xs text-slate-500 mt-0.5">Test live requests against your connected WhatsApp instances and copy ready-to-run cURL snippets.</p>
@@ -184,7 +193,7 @@
 </div>
 
 <!-- QR Code Modal -->
-<dialog id="qr-dialog" aria-labelledby="qr-dialog-title" class="rounded-2xl border border-slate-200 p-6 max-w-sm w-full shadow-2xl">
+<dialog id="qr-dialog" aria-labelledby="qr-dialog-title" class="rounded-2xl border border-slate-200 p-6 max-w-sm w-full shadow-2xl backdrop:bg-slate-950/60">
   <h1 id="qr-dialog-title" class="text-lg font-bold text-slate-900">Scan WhatsApp QR Code</h1>
   <p id="qr-dialog-status" class="mt-1 text-sm text-slate-600">Initializing WhatsApp Web session...</p>
   <div class="my-5 bg-slate-100 rounded-xl min-h-[240px] flex items-center justify-center p-4">

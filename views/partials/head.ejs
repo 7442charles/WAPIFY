@@ -4,6 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — Ping Bridge</title>
+  <script>
+    (() => {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      let savedTheme = null;
+      try {
+        savedTheme = localStorage.getItem('ping-bridge-theme');
+      } catch (error) {
+        console.warn('Unable to read the saved theme preference:', error);
+      }
+      document.documentElement.dataset.theme =
+        savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : (prefersDark ? 'dark' : 'light');
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -11,21 +24,27 @@
         extend: {
           colors: {
             brand: {
-              50: '#ecfdf5',
-              100: '#d1fae5',
-              500: '#10b981',
-              600: '#059669',
-              700: '#047857',
-              900: '#064e3b',
+              50: '#eaf8f5',
+              100: '#c9eee6',
+              200: '#a6e2d4',
+              300: '#77d2be',
+              400: '#41bea2',
+              500: '#10a98b',
+              600: '#078b73',
+              700: '#08715f',
+              800: '#105b50',
+              900: '#123d39',
             }
           }
         }
       }
     };
   </script>
+  <link rel="stylesheet" href="/css/app.css">
   <style>
     dialog:modal { overscroll-behavior: contain; }
     dialog::backdrop { background: rgba(15, 23, 42, 0.6); overflow: hidden; overscroll-behavior: contain; }
   </style>
+  <script src="/js/theme.js" defer></script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
