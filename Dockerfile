@@ -35,7 +35,7 @@ RUN npm ci --omit=dev
 
 COPY . .
 
-RUN mkdir -p /app/.wwebjs_auth /app/.wwebjs_cache
+RUN mkdir -p /app/data /app/.wwebjs_auth /app/.wwebjs_cache
 
 EXPOSE 5050
 

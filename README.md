@@ -1,10 +1,10 @@
 # Ping Bridge — Multi-Tenant WhatsApp API
 
-Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, `whatsapp-web.js`, and MySQL (`webwhatsapp`).
+Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. It supports SQLite for local development and production, or MySQL when configured.
 
 ## Docker Production Deployment (Port 5050)
 
-The included `Dockerfile` and `docker-compose.yml` bundle Ping Bridge with Chromium, MySQL 8, persistent volumes (`mysql_data`, `wwebjs_auth`, `wwebjs_cache`), and `restart: unless-stopped`:
+The included `Dockerfile` and `docker-compose.yml` bundle Ping Bridge with Chromium and persistent volumes for SQLite and WhatsApp sessions:
 
 ```bash
 docker compose up -d --build
@@ -40,13 +40,13 @@ To use a local MySQL instance instead, set `DB_CLIENT=mysql` in `.env` and confi
 
 ## Production
 
-Docker Compose explicitly uses MySQL for production. Configure the database and JWT/admin environment values, then run:
+Docker Compose uses SQLite by default and stores the database in the persistent `sqlite_data` volume. Configure the JWT/admin environment values, then run:
 
 ```bash
 docker compose up -d --build
 ```
 
-The app connects to the Compose MySQL service on its internal port `3306`. The database is also available on the host at `127.0.0.1:3307`.
+No MySQL service or database port is required. Existing MySQL servers on the host are unaffected. For larger deployments or multiple app replicas, use MySQL by setting `DB_CLIENT=mysql` and configuring the MySQL connection environment variables.
 
 ## API Endpoints
 

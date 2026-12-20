@@ -1,45 +1,22 @@
 services:
-  db:
-    image: mysql:8.0
-    container_name: ping-bridge-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: ${DB_NAME:-webwhatsapp}
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-pingbridge_root}
-    ports:
-      - "127.0.0.1:3307:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_PASSWORD:-pingbridge_root}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   app:
     build: .
     container_name: ping-bridge-app
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     ports:
       - "5050:5050"
     environment:
       PORT: 5050
       NODE_ENV: production
       APP_URL: ${APP_URL:-http://localhost:5050}
-      DB_CLIENT: mysql
-      DB_HOST: db
-      DB_PORT: 3306
-      DB_USER: root
-      DB_PASSWORD: ${DB_PASSWORD:-pingbridge_root}
-      DB_NAME: ${DB_NAME:-webwhatsapp}
+      DB_CLIENT: sqlite
+      SQLITE_PATH: /app/data/ping-bridge.sqlite
       JWT_SECRET: ${JWT_SECRET:-change-this-in-production-secret}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-admin@example.com}
       SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-ChangeMe123!}
     volumes:
+      - sqlite_data:/app/data
       - wwebjs_auth:/app/.wwebjs_auth
       - wwebjs_cache:/app/.wwebjs_cache
     healthcheck:
@@ -49,6 +26,6 @@ services:
       retries: 3
 
 volumes:
-  mysql_data:
+  sqlite_data:
   wwebjs_auth:
   wwebjs_cache:
