@@ -27,7 +27,7 @@ async function startServer() {
     console.log(`Connected to ${databaseDescription} and verified schema.`);
 
     app.listen(config.port, '0.0.0.0', () => {
-      console.log(`Ping Bridge server running on http://0.0.0.0:${config.port}`);
+      console.log(`Wapify server running on http://0.0.0.0:${config.port}`);
     });
 
     await restoreExistingSessions();

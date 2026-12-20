@@ -1,16 +1,16 @@
-# Ping Bridge — Multi-Tenant WhatsApp API
+# Wapify — Multi-Tenant WhatsApp API
 
 Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. It supports SQLite for local development and production, or MySQL when configured.
 
 ## Docker Production Deployment (Port 5050)
 
-The included `Dockerfile` and `docker-compose.yml` bundle Ping Bridge with Chromium and persistent volumes for SQLite and WhatsApp sessions:
+The included `Dockerfile` and `docker-compose.yml` bundle Wapify with Chromium and persistent volumes for SQLite and WhatsApp sessions:
 
 ```bash
 docker compose up -d --build
 ```
 
-Once running, Ping Bridge is exposed on `http://localhost:5050`.
+Once running, Wapify is exposed on `http://localhost:5050`.
 
 ## Features
 
@@ -24,7 +24,7 @@ Once running, Ping Bridge is exposed on `http://localhost:5050`.
 
 Local development and tests use SQLite by default, so a separate MySQL server is not required. SQLite uses Node's built-in `node:sqlite` module, so use Node.js 22.5 or later:
 
-1. Copy `.env.example` to `.env`. The defaults use `DB_CLIENT=sqlite` and store the database at `data/ping-bridge.sqlite`.
+1. Copy `.env.example` to `.env`. The defaults use `DB_CLIENT=sqlite` and store the database under `data/`.
 2. Install dependencies and start the server:
    ```bash
    npm install

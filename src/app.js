@@ -34,7 +34,7 @@ app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'ping-bridge-whatsapp-api' });
+  res.json({ status: 'ok', service: 'wapify-whatsapp-api' });
 });
 
 app.use('/', pagesRoutes);

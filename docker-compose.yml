@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    container_name: ping-bridge-app
+    container_name: wapify-app
     restart: unless-stopped
     ports:
       - "5050:5050"

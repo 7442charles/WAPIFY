@@ -8,8 +8,8 @@
       <div class="absolute -right-20 -top-16 h-64 w-64 rounded-full bg-brand-500/20 blur-3xl" aria-hidden="true"></div>
       <div class="relative">
         <a href="/" class="inline-flex items-center gap-3 font-bold tracking-tight text-white">
-          <span class="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-xl text-sm">PB</span>
-          Ping Bridge
+          <span class="brand-mark inline-flex h-10 w-10 items-center justify-center rounded-xl text-sm">WP</span>
+          Wapify
         </a>
         <p class="eyebrow mt-14 !text-emerald-300"><%= mode === 'register' ? 'A better way to get started' : 'Welcome back' %></p>
         <h2 class="mt-4 text-3xl font-bold leading-tight tracking-tight"><%= mode === 'register' ? 'Your WhatsApp API workspace starts here.' : 'Your messaging operations, all in one place.' %></h2>
@@ -24,12 +24,12 @@
 
     <section class="p-6 sm:p-9 lg:p-12">
       <a href="/" class="md:hidden inline-flex items-center gap-2.5 font-bold text-slate-900">
-        <span class="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs text-white">PB</span>
-        Ping Bridge
+        <span class="brand-mark inline-flex h-9 w-9 items-center justify-center rounded-xl text-xs text-white">WP</span>
+        Wapify
       </a>
       <p class="eyebrow mt-6 md:mt-0"><%= mode === 'register' ? 'Create your account' : 'Client workspace' %></p>
       <h1 class="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-        <%= mode === 'register' ? 'Get started with Ping Bridge' : 'Sign in to your account' %>
+        <%= mode === 'register' ? 'Get started with Wapify' : 'Sign in to your account' %>
       </h1>
       <p class="mt-2 text-sm leading-6 text-slate-600">
         <%= mode === 'register' ? 'Create your workspace and start with a 3-day trial.' : 'Pick up where you left off and manage your WhatsApp connections.' %>
@@ -72,7 +72,7 @@
         <% if (mode === 'register') { %>
           Already have an account? <a href="/login" class="font-semibold text-brand-700 hover:underline">Sign in</a>
         <% } else { %>
-          New to Ping Bridge? <a href="/register" class="font-semibold text-brand-700 hover:underline">Create an account</a>
+          New to Wapify? <a href="/register" class="font-semibold text-brand-700 hover:underline">Create an account</a>
         <% } %>
       </p>
     </section>

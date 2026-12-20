@@ -1,5 +1,5 @@
 {
-  "name": "ping-bridge",
+  "name": "wapify",
   "version": "1.0.0",
   "main": "server.js",
   "engines": {
@@ -14,7 +14,7 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-  "description": "Ping Bridge - Multi-Tenant WhatsApp REST API",
+  "description": "Wapify - Multi-Tenant WhatsApp REST API",
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

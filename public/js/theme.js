@@ -16,7 +16,7 @@
     const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     setTheme(nextTheme);
     try {
-      localStorage.setItem('ping-bridge-theme', nextTheme);
+      localStorage.setItem('wapify-theme', nextTheme);
     } catch (error) {
       console.warn('Unable to save the theme preference:', error);
     }

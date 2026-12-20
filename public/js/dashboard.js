@@ -272,7 +272,7 @@
     return {
       endpoint: '/api/v2/messages',
       apiKey,
-      payload: { to, type: 'text', text: el.msgBody.value || 'Hello from Ping Bridge!' },
+      payload: { to, type: 'text', text: el.msgBody.value || 'Hello from Wapify!' },
     };
   }
 
