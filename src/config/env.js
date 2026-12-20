@@ -4,7 +4,7 @@ const path = require('path');
 dotenv.config();
 
 const nodeEnv = process.env.NODE_ENV || 'development';
-const dbClient = (process.env.DB_CLIENT || (nodeEnv === 'production' ? 'mysql' : 'sqlite')).toLowerCase();
+const dbClient = (process.env.DB_CLIENT || 'sqlite').toLowerCase();
 
 if (dbClient !== 'mysql' && dbClient !== 'sqlite') {
   throw new Error(`Unsupported DB_CLIENT "${dbClient}". Use "sqlite" or "mysql".`);
