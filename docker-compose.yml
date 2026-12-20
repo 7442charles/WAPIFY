@@ -6,6 +6,8 @@ services:
     environment:
       MYSQL_DATABASE: ${DB_NAME:-webwhatsapp}
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-pingbridge_root}
+    ports:
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
