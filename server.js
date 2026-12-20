@@ -11,7 +11,7 @@ async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
     } catch (err) {
       if (attempt === maxAttempts) throw err;
       console.warn(
-        `MySQL not ready (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delayMs / 1000}s...`
+        `Database not ready (attempt ${attempt}/${maxAttempts}): ${err.message}. Retrying in ${delayMs / 1000}s...`
       );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
@@ -21,7 +21,10 @@ async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
 async function startServer() {
   try {
     await initDatabaseWithRetry();
-    console.log(`Connected to MySQL database "${config.db.database}" and verified schema.`);
+    const databaseDescription = config.db.client === 'sqlite'
+      ? `SQLite database "${config.db.sqlitePath}"`
+      : `MySQL database "${config.db.database}"`;
+    console.log(`Connected to ${databaseDescription} and verified schema.`);
 
     app.listen(config.port, '0.0.0.0', () => {
       console.log(`Ping Bridge server running on http://0.0.0.0:${config.port}`);

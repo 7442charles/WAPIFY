@@ -20,26 +20,33 @@ Once running, Ping Bridge is exposed on `http://localhost:5050`.
 - **Programmatic Messaging API**: Send WhatsApp messages directly from code using `x-api-key`.
 - **Super Admin Dashboard API**: Super admin can inspect platform-wide stats, all users, all WhatsApp accounts, message logs, and real-time activity logs.
 
-## Setup
+## Local Development & Testing
 
-1. Ensure MySQL is running and database `webwhatsapp` exists.
-2. Copy `.env.example` to `.env` and update credentials if needed:
-   ```env
-   DB_HOST=localhost
-   DB_PORT=3306
-   DB_USER=root
-   DB_PASSWORD=
-   DB_NAME=webwhatsapp
-   JWT_SECRET=your-secret
-   SUPER_ADMIN_EMAIL=admin@example.com
-   SUPER_ADMIN_PASSWORD=ChangeMe123!
-   ```
-3. Install dependencies and start the server:
+Local development and tests use SQLite by default, so a separate MySQL server is not required. SQLite uses Node's built-in `node:sqlite` module, so use Node.js 22.5 or later:
+
+1. Copy `.env.example` to `.env`. The defaults use `DB_CLIENT=sqlite` and store the database at `data/ping-bridge.sqlite`.
+2. Install dependencies and start the server:
    ```bash
    npm install
-   npm start
+   npm run dev
    ```
-   On startup, the server automatically creates all required tables (`users`, `whatsapp_accounts`, `message_logs`, `activity_logs`) and seeds the `super_admin` user if configured.
+   The application creates the SQLite database and required tables on startup. It seeds the default plans and, when configured, the `super_admin` user.
+3. Run automated tests with:
+   ```bash
+   npm test
+   ```
+
+To use a local MySQL instance instead, set `DB_CLIENT=mysql` in `.env` and configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`.
+
+## Production
+
+Docker Compose explicitly uses MySQL for production. Configure the database and JWT/admin environment values, then run:
+
+```bash
+docker compose up -d --build
+```
+
+The app connects to the Compose MySQL service on its internal port `3306`. The database is also available on the host at `127.0.0.1:3307`.
 
 ## API Endpoints
 

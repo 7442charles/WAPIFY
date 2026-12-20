@@ -2,15 +2,21 @@ const express = require('express');
 const pool = require('../config/database');
 const { authenticateJWT } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
+const { dateAfterDays } = require('../utils/dates');
+const { parseJsonIfString } = require('../utils/json');
 
 const router = express.Router();
+
+function normalizePlan(plan) {
+  return { ...plan, features: parseJsonIfString(plan.features) };
+}
 
 router.get('/', async (req, res) => {
   try {
     const [plans] = await pool.query(
       'SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended, features FROM plans ORDER BY price_ksh ASC, id ASC'
     );
-    return res.json({ plans });
+    return res.json({ plans: plans.map(normalizePlan) });
   } catch (err) {
     console.error('List plans error:', err);
     return res.status(500).json({ error: 'Failed to load plans' });
@@ -26,11 +32,13 @@ router.post('/subscribe', authenticateJWT, async (req, res) => {
     }
 
     const plan = rows[0];
+    const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
+    const expiryValue = pool.isSqlite ? dateAfterDays(plan.billing_days) : plan.billing_days;
     await pool.query(
       `UPDATE users
-       SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
+       SET plan_id = ?, plan_expires_at = ${expiryExpression}
        WHERE id = ?`,
-      [plan.id, plan.billing_days, req.user.id]
+      [plan.id, expiryValue, req.user.id]
     );
 
     await logActivity({
@@ -43,7 +51,7 @@ router.post('/subscribe', authenticateJWT, async (req, res) => {
     return res.json({
       success: true,
       message: `Subscribed to ${plan.name} plan (${plan.max_accounts} WhatsApp instance${plan.max_accounts > 1 ? 's' : ''})`,
-      plan,
+      plan: normalizePlan(plan),
     });
   } catch (err) {
     console.error('Subscribe plan error:', err);

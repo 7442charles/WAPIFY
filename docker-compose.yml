@@ -29,6 +29,7 @@ services:
       PORT: 5050
       NODE_ENV: production
       APP_URL: ${APP_URL:-http://localhost:5050}
+      DB_CLIENT: mysql
       DB_HOST: db
       DB_PORT: 3306
       DB_USER: root

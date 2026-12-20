@@ -4,6 +4,8 @@ const pool = require('../config/database');
 const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
 const { destroySession } = require('../services/whatsappManager');
+const { dateAfterDays } = require('../utils/dates');
+const { parseJsonIfString } = require('../utils/json');
 
 const router = express.Router();
 
@@ -49,7 +51,10 @@ router.get('/overview', async (req, res) => {
         sentMessages: Number(messageStats.sentMessages || 0),
         failedMessages: Number(messageStats.failedMessages || 0),
       },
-      recentActivity,
+      recentActivity: recentActivity.map((row) => ({
+        ...row,
+        details: parseJsonIfString(row.details),
+      })),
     });
   } catch (err) {
     console.error('Admin overview error:', err);
@@ -93,9 +98,11 @@ router.patch('/users/:id/plan', async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
     const plan = planRows[0];
+    const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
+    const expiryValue = pool.isSqlite ? dateAfterDays(plan.billing_days) : plan.billing_days;
     await pool.query(
-      `UPDATE users SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?`,
-      [plan.id, plan.billing_days, userId]
+      `UPDATE users SET plan_id = ?, plan_expires_at = ${expiryExpression} WHERE id = ?`,
+      [plan.id, expiryValue, userId]
     );
     return res.json({ ok: true, userId, plan: plan.slug });
   } catch (err) {
@@ -242,7 +249,11 @@ router.get('/activity', async (req, res) => {
       [...params, limit, offset]
     );
 
-    return res.json({ logs, limit, offset });
+    return res.json({
+      logs: logs.map((row) => ({ ...row, details: parseJsonIfString(row.details) })),
+      limit,
+      offset,
+    });
   } catch (err) {
     console.error('Admin activity error:', err);
     return res.status(500).json({ error: 'Failed to load activity logs' });
