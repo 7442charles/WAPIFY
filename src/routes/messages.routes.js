@@ -2,7 +2,7 @@ const express = require('express');
 const pool = require('../config/database');
 const { authenticateApiKey } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
-const { sendWhatsAppMessage } = require('../services/whatsappManager');
+const { sendWhatsAppMessage } = require('../services/whatsappGateway');
 
 const router = express.Router();
 

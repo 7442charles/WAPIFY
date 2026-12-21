@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS whatsapp_accounts (
     CHECK (status IN ('disconnected', 'qr_ready', 'authenticated', 'connected', 'failed')),
   api_key TEXT NOT NULL UNIQUE,
   webhook_url TEXT,
+  worker_id TEXT,
   last_connected_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -42,6 +43,13 @@ CREATE TABLE IF NOT EXISTS whatsapp_accounts (
 
 CREATE INDEX IF NOT EXISTS idx_wa_user_id ON whatsapp_accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_wa_status ON whatsapp_accounts(status);
+
+CREATE TABLE IF NOT EXISTS whatsapp_workers (
+  worker_id TEXT PRIMARY KEY,
+  base_url TEXT NOT NULL,
+  last_seen_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS message_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

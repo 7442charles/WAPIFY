@@ -33,12 +33,21 @@ CREATE TABLE IF NOT EXISTS whatsapp_accounts (
   status ENUM('disconnected', 'qr_ready', 'authenticated', 'connected', 'failed') NOT NULL DEFAULT 'disconnected',
   api_key VARCHAR(128) NOT NULL UNIQUE,
   webhook_url VARCHAR(512) NULL,
+  worker_id VARCHAR(64) NULL,
   last_connected_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_wa_user_id (user_id),
   INDEX idx_wa_status (status),
+  INDEX idx_wa_worker_id (worker_id),
   CONSTRAINT fk_wa_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS whatsapp_workers (
+  worker_id VARCHAR(64) PRIMARY KEY,
+  base_url VARCHAR(255) NOT NULL,
+  last_seen_at TIMESTAMP NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS message_logs (

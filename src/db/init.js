@@ -75,6 +75,24 @@ async function ensureColumn(table, column, definition) {
   }
 }
 
+async function ensureIndex(table, indexName, definition) {
+  const [indexes] = await pool.query(
+    `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = ?`,
+    [config.db.database, table, indexName]
+  );
+  if (indexes.length === 0) {
+    await pool.query(`CREATE INDEX ${indexName} ON ${table} (${definition})`);
+  }
+}
+
+async function ensureSqliteColumn(table, column, definition) {
+  const [columns] = await pool.query(`PRAGMA table_info(${table})`);
+  if (!columns.some((entry) => entry.name === column)) {
+    await pool.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 async function seedDefaultPlans() {
   for (const plan of DEFAULT_PLANS) {
     const sql = pool.isSqlite
@@ -146,6 +164,8 @@ async function initDatabase() {
   if (pool.isSqlite) {
     const schemaPath = path.join(__dirname, 'schema.sqlite.sql');
     await pool.exec(fs.readFileSync(schemaPath, 'utf8'));
+    await ensureSqliteColumn('whatsapp_accounts', 'worker_id', 'TEXT');
+    await pool.exec('CREATE INDEX IF NOT EXISTS idx_wa_worker_id ON whatsapp_accounts(worker_id)');
     await seedDefaultPlans();
     await assignTrialPlanToUnassignedClients();
     await seedSuperAdmin();
@@ -166,6 +186,8 @@ async function initDatabase() {
 
   // Safe migrations for existing installations
   await ensureColumn('whatsapp_accounts', 'webhook_url', 'VARCHAR(512) NULL AFTER api_key');
+  await ensureColumn('whatsapp_accounts', 'worker_id', 'VARCHAR(64) NULL AFTER webhook_url');
+  await ensureIndex('whatsapp_accounts', 'idx_wa_worker_id', 'worker_id');
   await ensureColumn('users', 'account_type', "ENUM('individual', 'business') NOT NULL DEFAULT 'individual' AFTER role");
   await ensureColumn('users', 'company_name', 'VARCHAR(120) NULL AFTER account_type');
   await ensureColumn('users', 'plan_id', 'INT NULL AFTER company_name');

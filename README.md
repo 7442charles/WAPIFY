@@ -1,16 +1,24 @@
 # Wapify — Multi-Tenant WhatsApp API
 
-Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. It supports SQLite for local development and production, or MySQL when configured.
+Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. SQLite is used for local development and tests. Production uses MySQL for shared application data and dedicated WhatsApp worker processes for browser sessions.
 
-## Docker Production Deployment (Port 5050)
+## Production Docker Compose Deployment
 
-The included `Dockerfile` and `docker-compose.yml` bundle Wapify with Chromium and persistent volumes for SQLite and WhatsApp sessions:
+The Compose stack runs MySQL, one API service, and two WhatsApp workers. Each worker has its own persistent Chromium profile and cache volumes. Accounts are assigned to the least-loaded online worker and remain assigned to it, so no two workers open the same WhatsApp profile. Worker ports and MySQL are private to the Compose network; only the API port is published.
+
+1. Copy `.env.example` to `.env`.
+2. Set `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` (at least 32 characters), and `WORKER_SHARED_TOKEN` to independently generated secrets (for example, generate hex values with `openssl rand -hex 32`). Set the super-admin credentials if you want the initial admin account seeded. Compose refuses to start while required values are blank.
+3. Start the stack:
 
 ```bash
 docker compose up -d --build
 ```
 
-Once running, Wapify is exposed on `http://localhost:5050`.
+The API is exposed on `http://localhost:5050`. Set `APP_URL` to the public HTTPS origin and put a TLS reverse proxy in front of it for public production access. Inspect startup and worker health with `docker compose ps` and `docker compose logs -f app whatsapp-worker-1 whatsapp-worker-2`.
+
+The database and WhatsApp profiles are persisted in named volumes. Back up `mysql_data` and both `wwebjs_auth_worker_*` volumes; treat the auth volumes as credentials. The app image excludes local `.env`, SQLite data, and local WhatsApp profiles. This Compose layout starts with a new MySQL database; it does not migrate an existing SQLite database or copy existing WhatsApp sessions.
+
+The initial layout is for a single VPS. Add workers only as distinct Compose services with unique `WHATSAPP_WORKER_ID` values and their own auth/cache volumes; do not use `docker compose --scale` on a worker service, because that would duplicate its identity and profile volume. Existing accounts stay assigned to their original worker, so a failed worker must return with its persistent profile volume. For multi-host/high-availability deployments, use managed MySQL and an orchestrator with persistent worker storage and an internal network shared by the API and workers.
 
 ## Features
 
@@ -38,15 +46,9 @@ Local development and tests use SQLite by default, so a separate MySQL server is
 
 To use a local MySQL instance instead, set `DB_CLIENT=mysql` in `.env` and configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`.
 
-## Production
+## Database configuration
 
-Docker Compose uses SQLite by default and stores the database in the persistent `sqlite_data` volume. Configure the JWT/admin environment values, then run:
-
-```bash
-docker compose up -d --build
-```
-
-No MySQL service or database port is required. Existing MySQL servers on the host are unaffected. For larger deployments or multiple app replicas, use MySQL by setting `DB_CLIENT=mysql` and configuring the MySQL connection environment variables.
+The production default is MySQL; development and tests continue to default to SQLite. Set `DB_CLIENT=mysql` plus `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` when running outside Compose. Production startup requires a dedicated non-root database user, a non-empty database password, and a `JWT_SECRET` of at least 32 characters. To run locally with SQLite, set `NODE_ENV=development` and `DB_CLIENT=sqlite`.
 
 ## API Endpoints
 

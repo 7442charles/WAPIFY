@@ -212,8 +212,17 @@ async function startSession(account) {
   client.initialize().catch(async (err) => {
     console.error(`WhatsApp init failed for account ${account.id}:`, err.message);
     sessionState.status = 'failed';
+    try {
+      await client.destroy();
+    } catch (cleanupError) {
+      console.error(`Failed to clean up browser for account ${account.id}:`, cleanupError.message);
+    }
     activeSessions.delete(account.id);
-    await updateAccountStatus(account.id, { status: 'failed' }).catch(() => {});
+    try {
+      await updateAccountStatus(account.id, { status: 'failed' });
+    } catch (statusError) {
+      console.error(`Failed to update account ${account.id} status:`, statusError.message);
+    }
   });
 
   return sessionState;
@@ -344,6 +353,7 @@ async function destroySession(accountId, sessionId, { removeAuthData = false } =
       await session.client.destroy();
     } catch (err) {
       console.error(`Error destroying client for account ${accountId}:`, err.message);
+      throw err;
     }
     activeSessions.delete(accountId);
   }
@@ -357,15 +367,32 @@ async function destroySession(accountId, sessionId, { removeAuthData = false } =
 /**
  * Restore previously connected/authenticated sessions when the server starts.
  */
-async function restoreExistingSessions() {
+async function restoreExistingSessions(workerId) {
+  if (!workerId) {
+    throw new Error('A worker ID is required to restore WhatsApp sessions.');
+  }
   const [accounts] = await pool.query(
-    `SELECT * FROM whatsapp_accounts WHERE status IN ('connected', 'authenticated')`
+    `SELECT * FROM whatsapp_accounts
+     WHERE worker_id = ? AND status IN ('connected', 'authenticated')`,
+    [workerId]
   );
   for (const account of accounts) {
     console.log(`Restoring WhatsApp session #${account.id} (${account.session_id})...`);
     startSession(account).catch((err) =>
       console.error(`Failed to restore session #${account.id}:`, err.message)
     );
+  }
+}
+
+async function shutdownSessions() {
+  const sessions = [...activeSessions.entries()];
+  for (const [accountId, session] of sessions) {
+    try {
+      await session.client.destroy();
+    } catch (err) {
+      console.error(`Error stopping WhatsApp client for account ${accountId}:`, err.message);
+    }
+    activeSessions.delete(accountId);
   }
 }
 
@@ -383,4 +410,5 @@ module.exports = {
   revokeGroupInviteCode,
   destroySession,
   restoreExistingSessions,
+  shutdownSessions,
 };

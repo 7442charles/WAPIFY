@@ -3,7 +3,7 @@ const express = require('express');
 const pool = require('../config/database');
 const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
-const { destroySession } = require('../services/whatsappManager');
+const { destroySession } = require('../services/whatsappGateway');
 const { dateAfterDays } = require('../utils/dates');
 const { parseJsonIfString } = require('../utils/json');
 
@@ -208,7 +208,9 @@ router.delete('/accounts/:id', async (req, res) => {
     return res.json({ ok: true, id: account.id });
   } catch (err) {
     console.error('Admin revoke instance error:', err);
-    return res.status(500).json({ error: 'Failed to revoke WhatsApp instance' });
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode === 503 ? err.message : 'Failed to revoke WhatsApp instance',
+    });
   }
 });
 

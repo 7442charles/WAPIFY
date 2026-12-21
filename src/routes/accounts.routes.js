@@ -3,11 +3,12 @@ const express = require('express');
 const pool = require('../config/database');
 const { authenticateJWT } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
+const { insertAccountWithWorker } = require('../services/whatsappWorkers');
 const {
   startSession,
   getSessionState,
   destroySession,
-} = require('../services/whatsappManager');
+} = require('../services/whatsappGateway');
 
 const router = express.Router();
 
@@ -82,11 +83,12 @@ router.post('/', async (req, res) => {
     const sessionId = generateSessionId(req.user.id);
     const apiKey = generateApiKey();
 
-    const [result] = await pool.query(
-      `INSERT INTO whatsapp_accounts (user_id, session_id, label, status, api_key)
-       VALUES (?, ?, ?, 'disconnected', ?)`,
-      [req.user.id, sessionId, label, apiKey]
-    );
+    const { result } = await insertAccountWithWorker({
+      userId: req.user.id,
+      sessionId,
+      label,
+      apiKey,
+    });
 
     const [rows] = await pool.query('SELECT * FROM whatsapp_accounts WHERE id = ?', [
       result.insertId,
@@ -120,7 +122,9 @@ router.post('/', async (req, res) => {
     });
   } catch (err) {
     console.error('Create account error:', err);
-    return res.status(500).json({ error: 'Failed to create WhatsApp account' });
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode === 503 ? err.message : 'Failed to create WhatsApp account',
+    });
   }
 });
 
@@ -140,7 +144,7 @@ router.get('/:id/qr', async (req, res) => {
     }
 
     const account = rows[0];
-    let session = getSessionState(account.id);
+    let session = await getSessionState(account.id);
 
     if (!session && account.status !== 'connected') {
       session = await startSession(account);
@@ -154,7 +158,9 @@ router.get('/:id/qr', async (req, res) => {
     });
   } catch (err) {
     console.error('Get QR error:', err);
-    return res.status(500).json({ error: 'Failed to retrieve QR code' });
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode === 503 ? err.message : 'Failed to retrieve QR code',
+    });
   }
 });
 
@@ -271,7 +277,9 @@ router.delete('/:id', async (req, res) => {
     return res.json({ deleted: true, id: account.id });
   } catch (err) {
     console.error('Delete account error:', err);
-    return res.status(500).json({ error: 'Failed to delete WhatsApp account' });
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode === 503 ? err.message : 'Failed to delete WhatsApp account',
+    });
   }
 });
 

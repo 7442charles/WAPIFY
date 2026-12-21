@@ -13,7 +13,7 @@ const {
   updateGroupSettings,
   getGroupInviteCode,
   revokeGroupInviteCode,
-} = require('../services/whatsappManager');
+} = require('../services/whatsappGateway');
 
 const router = express.Router();
 

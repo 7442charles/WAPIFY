@@ -1,7 +1,7 @@
 const app = require('./src/app');
 const config = require('./src/config/env');
+const pool = require('./src/config/database');
 const { initDatabase } = require('./src/db/init');
-const { restoreExistingSessions } = require('./src/services/whatsappManager');
 
 async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -26,11 +26,23 @@ async function startServer() {
       : `MySQL database "${config.db.database}"`;
     console.log(`Connected to ${databaseDescription} and verified schema.`);
 
-    app.listen(config.port, '0.0.0.0', () => {
+    const server = app.listen(config.port, '0.0.0.0', () => {
       console.log(`Wapify server running on http://0.0.0.0:${config.port}`);
     });
 
-    await restoreExistingSessions();
+    let shuttingDown = false;
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      server.close(() => {
+        pool.end().then(() => process.exit(0)).catch((error) => {
+          console.error('Failed to close database pool:', error);
+          process.exit(1);
+        });
+      });
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
   } catch (err) {
     console.error('Failed to start server:', err);
     process.exit(1);
