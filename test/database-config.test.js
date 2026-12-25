@@ -30,3 +30,13 @@ test('SQLite cannot be selected as the database client', () => {
 test('MySQL is the default database client in production', () => {
   assert.equal(config.db.client, 'mysql');
 });
+
+test('production requires a trusted MySQL CA certificate', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['-e', "process.env.NODE_ENV = 'production'; process.env.DB_USER = 'app'; process.env.DB_PASSWORD = 'password'; process.env.JWT_SECRET = 'a'.repeat(32); process.env.WORKER_SHARED_TOKEN = 'b'.repeat(32); delete process.env.DB_SSL_CA; require('./src/config/env')"],
+    { encoding: 'utf8' }
+  );
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /DB_SSL_CA must point to a trusted MySQL CA certificate/);
+});

@@ -1,11 +1,15 @@
 const config = require('./env');
 const mysql = require('mysql2/promise');
+const fs = require('node:fs');
 
 const connectionConfig = {
   host: config.db.host,
   port: config.db.port,
   user: config.db.user,
   password: config.db.password,
+  ...(config.db.sslCa
+    ? { ssl: { ca: fs.readFileSync(config.db.sslCa) } }
+    : {}),
 };
 
 async function ensureDatabaseExists() {
