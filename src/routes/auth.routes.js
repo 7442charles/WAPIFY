@@ -5,7 +5,6 @@ const pool = require('../config/database');
 const config = require('../config/env');
 const { authenticateJWT, loadUserWithPlan } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
-const { dateAfterDays } = require('../utils/dates');
 
 const router = express.Router();
 
@@ -51,18 +50,16 @@ router.post('/register', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 12);
     const trialDays = trialPlan ? trialPlan.billing_days : 3;
-    const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
-    const expiryValue = pool.isSqlite ? dateAfterDays(trialDays) : trialDays;
     const [result] = await pool.query(
       `INSERT INTO users (email, password_hash, role, account_type, company_name, plan_id, plan_expires_at)
-       VALUES (?, ?, 'client', ?, ?, ?, ${expiryExpression})`,
+       VALUES (?, ?, 'client', ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
       [
         email,
         passwordHash,
         accountType,
         companyName,
         trialPlan ? trialPlan.id : null,
-        expiryValue,
+        trialDays,
       ]
     );
 

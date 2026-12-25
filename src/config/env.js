@@ -1,25 +1,21 @@
 const dotenv = require('dotenv');
-const path = require('path');
 
 dotenv.config();
 
 const nodeEnv = process.env.NODE_ENV || 'development';
-const defaultDbClient = nodeEnv === 'production' ? 'mysql' : 'sqlite';
+const defaultDbClient = 'mysql';
 const dbClient = (process.env.DB_CLIENT || defaultDbClient).toLowerCase();
 const workerMode = process.env.WHATSAPP_WORKER_MODE
   || (nodeEnv === 'production' ? 'remote' : 'local');
 
-if (dbClient !== 'mysql' && dbClient !== 'sqlite') {
-  throw new Error(`Unsupported DB_CLIENT "${dbClient}". Use "sqlite" or "mysql".`);
+if (dbClient !== 'mysql') {
+  throw new Error(`Unsupported DB_CLIENT "${dbClient}". This application requires MySQL.`);
 }
 if (workerMode !== 'local' && workerMode !== 'remote') {
   throw new Error(`Unsupported WHATSAPP_WORKER_MODE "${workerMode}". Use "local" or "remote".`);
 }
 
 if (nodeEnv === 'production') {
-  if (dbClient !== 'mysql') {
-    throw new Error('Production deployments must use MySQL (DB_CLIENT=mysql).');
-  }
   if (workerMode !== 'remote') {
     throw new Error('Production deployments must use remote WhatsApp workers.');
   }
@@ -43,9 +39,6 @@ module.exports = {
   baseUrl: (process.env.APP_URL || process.env.BASE_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/+$/, ''),
   db: {
     client: dbClient,
-    sqlitePath: process.env.SQLITE_PATH === ':memory:'
-      ? ':memory:'
-      : path.resolve(process.env.SQLITE_PATH || path.join(process.cwd(), 'data', 'ping-bridge.sqlite')),
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER || 'root',

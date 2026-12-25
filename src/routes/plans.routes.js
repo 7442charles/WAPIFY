@@ -2,7 +2,6 @@ const express = require('express');
 const pool = require('../config/database');
 const { authenticateJWT } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
-const { dateAfterDays } = require('../utils/dates');
 const { parseJsonIfString } = require('../utils/json');
 
 const router = express.Router();
@@ -32,13 +31,11 @@ router.post('/subscribe', authenticateJWT, async (req, res) => {
     }
 
     const plan = rows[0];
-    const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
-    const expiryValue = pool.isSqlite ? dateAfterDays(plan.billing_days) : plan.billing_days;
     await pool.query(
       `UPDATE users
-       SET plan_id = ?, plan_expires_at = ${expiryExpression}
+       SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
        WHERE id = ?`,
-      [plan.id, expiryValue, req.user.id]
+      [plan.id, plan.billing_days, req.user.id]
     );
 
     await logActivity({

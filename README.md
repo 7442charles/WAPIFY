@@ -1,10 +1,10 @@
 # Wapify — Multi-Tenant WhatsApp API
 
-Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. SQLite is used for local development and tests. Production uses MySQL for shared application data and dedicated WhatsApp worker processes for browser sessions.
+Unofficial multi-tenant WhatsApp REST API built with Node.js, Express, EJS, Tailwind CSS, and `whatsapp-web.js`. MySQL is used for application data in development, tests, and production, with dedicated WhatsApp worker processes for browser sessions.
 
 ## Production Docker Compose Deployment
 
-The Compose stack runs MySQL, one API service, and two WhatsApp workers. Each worker has its own persistent Chromium profile and cache volumes. Accounts are assigned to the least-loaded online worker and remain assigned to it, so no two workers open the same WhatsApp profile. Worker ports and MySQL are private to the Compose network; only the API port is published.
+The Compose stack runs MySQL, one API service, and two WhatsApp workers. Each worker has its own persistent Chromium profile and cache volumes. Accounts are assigned to the least-loaded online worker and remain assigned to it, so no two workers open the same WhatsApp profile. Worker ports remain private to the Compose network; only the API port and loopback-bound MySQL port are published to the host.
 
 1. Copy `.env.example` to `.env`.
 2. Set `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` (at least 32 characters), and `WORKER_SHARED_TOKEN` to independently generated secrets (for example, generate hex values with `openssl rand -hex 32`). Set the super-admin credentials if you want the initial admin account seeded. Compose refuses to start while required values are blank.
@@ -15,6 +15,8 @@ docker compose up -d --build
 ```
 
 The API is exposed on `http://localhost:5050`. Set `APP_URL` to the public HTTPS origin and put a TLS reverse proxy in front of it for public production access. Inspect startup and worker health with `docker compose ps` and `docker compose logs -f app whatsapp-worker-1 whatsapp-worker-2`.
+
+The database port is bound only to `127.0.0.1` on host port `MYSQL_HOST_PORT` (default `3307`), avoiding the usual host MySQL port `3306`. The application and workers use MySQL's internal Compose port `3306`. Before the API becomes healthy, it creates the schema and idempotently seeds the default plans (and the optional super-admin when configured); running only `docker compose up database` creates the empty database but does not run application seeding.
 
 The database and WhatsApp profiles are persisted in named volumes. Back up `mysql_data` and both `wwebjs_auth_worker_*` volumes; treat the auth volumes as credentials. The app image excludes local `.env`, SQLite data, and local WhatsApp profiles. This Compose layout starts with a new MySQL database; it does not migrate an existing SQLite database or copy existing WhatsApp sessions.
 
@@ -30,25 +32,30 @@ The initial layout is for a single VPS. Add workers only as distinct Compose ser
 
 ## Local Development & Testing
 
-Local development and tests use SQLite by default, so a separate MySQL server is not required. SQLite uses Node's built-in `node:sqlite` module, so use Node.js 22.5 or later:
+Local development and tests require MySQL. To run a local MySQL 8.4 service with Docker Compose:
 
-1. Copy `.env.example` to `.env`. The defaults use `DB_CLIENT=sqlite` and store the database under `data/`.
-2. Install dependencies and start the server:
+1. Copy `.env.example` to `.env` and set `DB_PASSWORD` and `MYSQL_ROOT_PASSWORD` to local development passwords.
+2. Start the database:
+   ```bash
+   docker compose up -d database
+   ```
+   MySQL is available on `127.0.0.1:3307` by default; the database service uses the `DB_NAME`, `DB_USER`, and `DB_PASSWORD` settings from `.env`. Set `DB_PORT=3307` in `.env` when running the Node app on the host (the app container uses internal port `3306`).
+3. Install dependencies and start the server:
    ```bash
    npm install
    npm run dev
    ```
-   The application creates the SQLite database and required tables on startup. It seeds the default plans and, when configured, the `super_admin` user.
-3. Run automated tests with:
+   The application creates the required tables in MySQL on startup and seeds the default plans and, when configured, the `super_admin` user.
+4. Run automated tests with:
    ```bash
    npm test
    ```
 
-To use a local MySQL instance instead, set `DB_CLIENT=mysql` in `.env` and configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME`.
+For an already installed local MySQL server, development and test startup creates `DB_NAME` if it does not exist, then creates the tables and seeds the default plans. A local `root` account with an empty password can be used for development only; production rejects root and requires a password.
 
 ## Database configuration
 
-The production default is MySQL; development and tests continue to default to SQLite. Set `DB_CLIENT=mysql` plus `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` when running outside Compose. Production startup requires a dedicated non-root database user, a non-empty database password, and a `JWT_SECRET` of at least 32 characters. To run locally with SQLite, set `NODE_ENV=development` and `DB_CLIENT=sqlite`.
+MySQL is the only supported database. Configure `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` when running outside Compose. Use a dedicated database and account for tests to avoid mixing test records with development data. Production startup requires a dedicated non-root database user, a non-empty database password, and a `JWT_SECRET` of at least 32 characters.
 
 ## API Endpoints
 

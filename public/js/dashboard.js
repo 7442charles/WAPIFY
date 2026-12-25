@@ -71,7 +71,7 @@
       top.className = 'flex flex-wrap items-center justify-between gap-2';
 
       const left = document.createElement('div');
-      left.className = 'flex flex-wrap items-center gap-2';
+      left.className = 'flex min-w-0 flex-wrap items-center gap-2';
       const title = document.createElement('strong');
       title.className = 'text-slate-900';
       title.textContent = acc.label;
@@ -172,7 +172,7 @@
       whInput.type = 'url';
       whInput.placeholder = 'Incoming webhook URL (https://your-app.com/webhook)';
       whInput.value = acc.webhook_url || '';
-      whInput.className = 'flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm';
+      whInput.className = 'w-full min-w-0 sm:w-auto sm:min-w-[220px] flex-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm';
       const whBtn = document.createElement('button');
       whBtn.type = 'button';
       whBtn.className = 'px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50';

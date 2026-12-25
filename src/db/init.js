@@ -3,7 +3,6 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
 const config = require('../config/env');
-const { dateAfterDays } = require('../utils/dates');
 
 const DEFAULT_PLANS = [
   {
@@ -86,44 +85,28 @@ async function ensureIndex(table, indexName, definition) {
   }
 }
 
-async function ensureSqliteColumn(table, column, definition) {
-  const [columns] = await pool.query(`PRAGMA table_info(${table})`);
-  if (!columns.some((entry) => entry.name === column)) {
-    await pool.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-  }
-}
-
 async function seedDefaultPlans() {
   for (const plan of DEFAULT_PLANS) {
-    const sql = pool.isSqlite
-      ? `INSERT INTO plans (slug, name, price_ksh, billing_days, max_accounts, is_recommended, features)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(slug) DO UPDATE SET
-           name = excluded.name,
-           price_ksh = excluded.price_ksh,
-           billing_days = excluded.billing_days,
-           max_accounts = excluded.max_accounts,
-           is_recommended = excluded.is_recommended,
-           features = excluded.features`
-      : `INSERT INTO plans (slug, name, price_ksh, billing_days, max_accounts, is_recommended, features)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           name = VALUES(name),
-           price_ksh = VALUES(price_ksh),
-           billing_days = VALUES(billing_days),
-           max_accounts = VALUES(max_accounts),
-           is_recommended = VALUES(is_recommended),
-           features = VALUES(features)`;
-
-    await pool.query(sql, [
-      plan.slug,
-      plan.name,
-      plan.price_ksh,
-      plan.billing_days,
-      plan.max_accounts,
-      plan.is_recommended,
-      JSON.stringify(plan.features),
-    ]);
+    await pool.query(
+      `INSERT INTO plans (slug, name, price_ksh, billing_days, max_accounts, is_recommended, features)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         name = VALUES(name),
+         price_ksh = VALUES(price_ksh),
+         billing_days = VALUES(billing_days),
+         max_accounts = VALUES(max_accounts),
+         is_recommended = VALUES(is_recommended),
+         features = VALUES(features)`,
+      [
+        plan.slug,
+        plan.name,
+        plan.price_ksh,
+        plan.billing_days,
+        plan.max_accounts,
+        plan.is_recommended,
+        JSON.stringify(plan.features),
+      ]
+    );
   }
 }
 
@@ -131,13 +114,11 @@ async function assignTrialPlanToUnassignedClients() {
   const [[trialPlan]] = await pool.query("SELECT id, billing_days FROM plans WHERE slug = 'trial' LIMIT 1");
   if (!trialPlan) return;
 
-  const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
-  const expiryValue = pool.isSqlite ? dateAfterDays(trialPlan.billing_days) : trialPlan.billing_days;
   await pool.query(
     `UPDATE users
-     SET plan_id = ?, plan_expires_at = ${expiryExpression}
+     SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY)
      WHERE role = 'client' AND plan_id IS NULL`,
-    [trialPlan.id, expiryValue]
+    [trialPlan.id, trialPlan.billing_days]
   );
 }
 
@@ -161,15 +142,8 @@ async function seedSuperAdmin() {
 }
 
 async function initDatabase() {
-  if (pool.isSqlite) {
-    const schemaPath = path.join(__dirname, 'schema.sqlite.sql');
-    await pool.exec(fs.readFileSync(schemaPath, 'utf8'));
-    await ensureSqliteColumn('whatsapp_accounts', 'worker_id', 'TEXT');
-    await pool.exec('CREATE INDEX IF NOT EXISTS idx_wa_worker_id ON whatsapp_accounts(worker_id)');
-    await seedDefaultPlans();
-    await assignTrialPlanToUnassignedClients();
-    await seedSuperAdmin();
-    return;
+  if (config.nodeEnv !== 'production') {
+    await pool.ensureDatabaseExists();
   }
 
   const schemaPath = path.join(__dirname, 'schema.sql');

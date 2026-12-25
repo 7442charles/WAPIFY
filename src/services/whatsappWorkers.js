@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const config = require('../config/env');
 
 const WORKER_HEARTBEAT_TTL_MS = 30000;
 
@@ -47,8 +48,14 @@ async function insertAccountWithWorker({ userId, sessionId, label, apiKey }) {
     (user_id, session_id, label, status, api_key, worker_id)
     VALUES (?, ?, ?, 'disconnected', ?, ?)`;
 
-  if (pool.isSqlite) {
-    const [result] = await pool.query(insertSql, [userId, sessionId, label, apiKey, null]);
+  if (config.whatsapp.workerMode === 'local') {
+    const [result] = await pool.query(insertSql, [
+      userId,
+      sessionId,
+      label,
+      apiKey,
+      null,
+    ]);
     return { result, worker: null };
   }
 
@@ -96,18 +103,14 @@ async function getWorkerForAccount(accountId) {
 }
 
 async function registerWorker(workerId, baseUrl) {
-  const sql = pool.isSqlite
-    ? `INSERT INTO whatsapp_workers (worker_id, base_url, last_seen_at)
-       VALUES (?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(worker_id) DO UPDATE SET
-         base_url = excluded.base_url,
-         last_seen_at = CURRENT_TIMESTAMP`
-    : `INSERT INTO whatsapp_workers (worker_id, base_url, last_seen_at)
-       VALUES (?, ?, CURRENT_TIMESTAMP)
-       ON DUPLICATE KEY UPDATE
-         base_url = VALUES(base_url),
-         last_seen_at = CURRENT_TIMESTAMP`;
-  await pool.query(sql, [workerId, baseUrl]);
+  await pool.query(
+    `INSERT INTO whatsapp_workers (worker_id, base_url, last_seen_at)
+     VALUES (?, ?, CURRENT_TIMESTAMP)
+     ON DUPLICATE KEY UPDATE
+       base_url = VALUES(base_url),
+       last_seen_at = CURRENT_TIMESTAMP`,
+    [workerId, baseUrl]
+  );
 }
 
 async function heartbeatWorker(workerId) {

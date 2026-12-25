@@ -4,7 +4,6 @@ const pool = require('../config/database');
 const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
 const { destroySession } = require('../services/whatsappGateway');
-const { dateAfterDays } = require('../utils/dates');
 const { parseJsonIfString } = require('../utils/json');
 
 const router = express.Router();
@@ -98,11 +97,9 @@ router.patch('/users/:id/plan', async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
     const plan = planRows[0];
-    const expiryExpression = pool.isSqlite ? '?' : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
-    const expiryValue = pool.isSqlite ? dateAfterDays(plan.billing_days) : plan.billing_days;
     await pool.query(
-      `UPDATE users SET plan_id = ?, plan_expires_at = ${expiryExpression} WHERE id = ?`,
-      [plan.id, expiryValue, userId]
+      `UPDATE users SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?`,
+      [plan.id, plan.billing_days, userId]
     );
     return res.json({ ok: true, userId, plan: plan.slug });
   } catch (err) {

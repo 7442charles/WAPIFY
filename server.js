@@ -21,10 +21,7 @@ async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
 async function startServer() {
   try {
     await initDatabaseWithRetry();
-    const databaseDescription = config.db.client === 'sqlite'
-      ? `SQLite database "${config.db.sqlitePath}"`
-      : `MySQL database "${config.db.database}"`;
-    console.log(`Connected to ${databaseDescription} and verified schema.`);
+    console.log(`Connected to MySQL database "${config.db.database}" and verified schema.`);
 
     const server = app.listen(config.port, '0.0.0.0', () => {
       console.log(`Wapify server running on http://0.0.0.0:${config.port}`);

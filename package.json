@@ -9,7 +9,7 @@
     "start": "node server.js",
     "start:worker": "node worker.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1"
   },
   "keywords": [],
   "author": "",

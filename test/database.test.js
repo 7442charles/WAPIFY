@@ -1,46 +1,63 @@
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 
 process.env.NODE_ENV = 'test';
-process.env.DB_CLIENT = 'sqlite';
-process.env.SQLITE_PATH = ':memory:';
+process.env.DB_CLIENT = 'mysql';
 process.env.SUPER_ADMIN_EMAIL = '';
 process.env.SUPER_ADMIN_PASSWORD = '';
 
 const pool = require('../src/config/database');
 const { initDatabase } = require('../src/db/init');
 
-test('SQLite initializes idempotently and enforces account foreign keys', async (t) => {
-  t.after(() => pool.end());
+test('MySQL initializes idempotently and enforces account foreign keys', async (t) => {
+  const suffix = randomUUID();
+  const email = `mysql-test-${suffix}@example.com`;
+  let userId;
+  t.after(async () => {
+    if (userId) {
+      await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+    }
+    await pool.end();
+  });
 
   await initDatabase();
   await initDatabase();
 
-  const [plans] = await pool.query('SELECT slug, features FROM plans ORDER BY id');
+  const [plans] = await pool.query(
+    `SELECT slug, features FROM plans
+     WHERE slug IN ('trial', 'basic', 'standard', 'enterprise')
+     ORDER BY id`
+  );
   assert.equal(plans.length, 4);
-  assert.equal(JSON.parse(plans[0].features)[0], '1 WhatsApp instance');
+  const features = typeof plans[0].features === 'string'
+    ? JSON.parse(plans[0].features)
+    : plans[0].features;
+  assert.equal(features[0], '1 WhatsApp instance');
 
   const [userResult] = await pool.query(
     'INSERT INTO users (email, password_hash) VALUES (?, ?)',
-    ['sqlite-test@example.com', 'test-hash']
+    [email, 'test-hash']
   );
+  userId = userResult.insertId;
+  await pool.query("UPDATE users SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", [userId]);
   const [[userBeforeUpdate]] = await pool.query(
     'SELECT updated_at FROM users WHERE id = ?',
-    [userResult.insertId]
+    [userId]
   );
   await pool.query(
     'UPDATE users SET company_name = ? WHERE id = ?',
-    ['Test Company', userResult.insertId]
+    ['Test Company', userId]
   );
   const [[userAfterUpdate]] = await pool.query(
     'SELECT updated_at FROM users WHERE id = ?',
-    [userResult.insertId]
+    [userId]
   );
-  assert.notEqual(userAfterUpdate.updated_at, userBeforeUpdate.updated_at);
+  assert.ok(userAfterUpdate.updated_at > userBeforeUpdate.updated_at);
 
   const [accountResult] = await pool.query(
     'INSERT INTO whatsapp_accounts (user_id, session_id, api_key) VALUES (?, ?, ?)',
-    [userResult.insertId, 'sqlite-test-session', 'sqlite-test-key']
+    [userId, `mysql-test-session-${suffix}`, `mysql-test-key-${suffix}`]
   );
 
   const [accounts] = await pool.query(
@@ -49,7 +66,8 @@ test('SQLite initializes idempotently and enforces account foreign keys', async 
   );
   assert.deepEqual(accounts, [{ id: accountResult.insertId, status: 'disconnected' }]);
 
-  await pool.query('DELETE FROM users WHERE id = ?', [userResult.insertId]);
+  await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+  userId = undefined;
   const [remainingAccounts] = await pool.query(
     'SELECT id FROM whatsapp_accounts WHERE id = ?',
     [accountResult.insertId]

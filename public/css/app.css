@@ -119,6 +119,10 @@ textarea:focus {
   box-shadow: 0 26px 70px rgba(10, 30, 43, 0.24);
 }
 
+.code-panel .endpoint {
+  overflow-wrap: anywhere;
+}
+
 .site-footer {
   background: #132a38;
 }
@@ -133,6 +137,51 @@ textarea:focus {
 .dashboard-sidebar {
   background: #fff;
   border-color: var(--line);
+}
+
+.dashboard-layout,
+.admin-layout {
+  width: 100%;
+}
+
+.dashboard-layout > aside,
+.admin-layout > aside {
+  flex-shrink: 0;
+}
+
+.dashboard-layout > div,
+.admin-layout > div,
+.dashboard-layout main,
+.admin-layout main {
+  min-width: 0;
+}
+
+.dashboard-layout pre,
+.admin-layout pre,
+#docs-content pre {
+  max-width: 100%;
+}
+
+#clients table {
+  min-width: 46rem;
+}
+
+#instances table {
+  min-width: 60rem;
+}
+
+#activity table {
+  min-width: 48rem;
+}
+
+#docs-content table {
+  min-width: 36rem;
+}
+
+#docs-content > section,
+#docs-content .grid,
+#docs-content .grid > * {
+  min-width: 0;
 }
 
 .admin-sidebar {
@@ -157,6 +206,13 @@ textarea:focus {
   max-height: 48vh;
   overflow: auto;
   box-shadow: 0 8px 26px rgba(27, 55, 74, 0.045);
+}
+
+.qr-dialog {
+  width: min(100% - 2rem, 28rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  margin: auto;
 }
 
 .theme-icon-dark {
@@ -185,6 +241,24 @@ textarea:focus {
 @media (min-width: 1024px) {
   .docs-nav {
     max-height: calc(100vh - 7rem);
+  }
+}
+
+@media (max-width: 639px) {
+  .docs-nav {
+    max-height: 38vh;
+  }
+
+  #docs-content > section {
+    padding: 1rem;
+  }
+
+  #docs-content .docs-intro {
+    padding: 1.25rem;
+  }
+
+  .qr-dialog {
+    padding: 1rem;
   }
 }
 
