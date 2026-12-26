@@ -20,7 +20,7 @@ services:
       - ${MYSQL_SERVER_CERT_PATH:?Set MYSQL_SERVER_CERT_PATH in .env}:/run/mysql-certs/server-cert.pem:ro
       - ${MYSQL_SERVER_KEY_PATH:?Set MYSQL_SERVER_KEY_PATH in .env}:/run/mysql-certs/server-key.pem:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --ssl-mode=REQUIRED --ssl-ca=/run/mysql-certs/ca.pem --silent"]
       interval: 10s
       timeout: 5s
       retries: 12
