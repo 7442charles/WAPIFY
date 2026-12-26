@@ -82,3 +82,22 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   CONSTRAINT fk_act_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_act_account FOREIGN KEY (whatsapp_account_id) REFERENCES whatsapp_accounts(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS plan_payments (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  reference VARCHAR(96) NOT NULL UNIQUE,
+  user_id INT NOT NULL,
+  plan_id INT NOT NULL,
+  billing_cycle ENUM('monthly', 'annual') NOT NULL,
+  amount_subunits INT UNSIGNED NOT NULL,
+  currency CHAR(3) NOT NULL,
+  status ENUM('pending', 'successful', 'failed') NOT NULL DEFAULT 'pending',
+  paystack_transaction_id VARCHAR(64) NULL,
+  paid_at TIMESTAMP NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_plan_payments_user_created_at (user_id, created_at),
+  INDEX idx_plan_payments_status (status),
+  CONSTRAINT fk_plan_payment_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_plan_payment_plan FOREIGN KEY (plan_id) REFERENCES plans(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

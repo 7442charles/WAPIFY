@@ -39,7 +39,7 @@ router.post('/subscribe', authenticateJWT, async (req, res) => {
     const plan = rows[0];
     if (Number(plan.price_ksh) > 0) {
       return res.status(503).json({
-        error: 'Paid plan checkout is unavailable until Paystack is connected.',
+        error: 'Paid plan purchases must be completed through Paystack checkout.',
       });
     }
 

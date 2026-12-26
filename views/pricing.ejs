@@ -17,7 +17,7 @@
         Annual <span class="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Save 20%</span>
       </button>
     </div>
-    <p id="billing-cycle-note" class="text-xs text-slate-500" aria-live="polite">Monthly plans renew every 30 days. Paid checkout is coming soon.</p>
+    <p id="billing-cycle-note" class="text-xs text-slate-500" aria-live="polite">Monthly plans are one-time payments for 30 days.</p>
   </div>
 
   <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-5">
@@ -73,6 +73,7 @@
   <p class="mt-6 text-center text-xs text-slate-500">Already have an account? <a href="/login" class="font-semibold text-brand-700 hover:underline">Sign in</a> to manage your WhatsApp instances.</p>
 </main>
 
+<script src="https://js.paystack.co/v2/inline.js"></script>
 <script>
   const statusEl = document.getElementById('pricing-status');
   const billingCycleNote = document.getElementById('billing-cycle-note');
@@ -90,8 +91,8 @@
     }
 
     billingCycleNote.textContent = selectedBillingCycle === 'annual'
-      ? 'Annual prices are for a 12-month minimum term and include 20% off. Paystack checkout is coming soon.'
-      : 'Monthly plans renew every 30 days. Paystack checkout is coming soon.';
+      ? 'Annual prices are one-time payments for a 12-month minimum term, with 20% off.'
+      : 'Monthly plans are one-time payments for 30 days.';
 
     for (const card of document.querySelectorAll('[data-plan-card]')) {
       const monthlyPrice = Number(card.dataset.monthlyPrice);
@@ -125,9 +126,13 @@
           button.classList.toggle('cursor-default', isCurrent);
           button.classList.toggle('opacity-70', isCurrent);
         } else {
-          button.disabled = true;
-          button.textContent = 'Paystack checkout coming soon';
-          button.classList.add('cursor-not-allowed', 'opacity-60');
+          const amount = useAnnual ? annualPrice : monthlyPrice;
+          button.disabled = isCurrent;
+          button.textContent = isCurrent
+            ? 'Current Plan'
+            : `Pay Ksh ${priceFormatter.format(amount)} with Paystack`;
+          button.classList.toggle('cursor-default', isCurrent);
+          button.classList.toggle('opacity-70', isCurrent);
         }
       }
     }
@@ -145,21 +150,87 @@
     btn.addEventListener('click', async () => {
       const slug = btn.dataset.planSlug;
       btn.disabled = true;
+      const originalLabel = btn.textContent;
+      btn.textContent = 'Preparing secure checkout…';
       try {
-        const res = await fetch('/api/plans/subscribe', {
+        const planCard = btn.closest('[data-plan-card]');
+        if (Number(planCard.dataset.monthlyPrice) === 0) {
+          const res = await fetch('/api/plans/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slug, billing_cycle: selectedBillingCycle }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not activate the free trial.');
+          statusEl.textContent = data.message;
+          statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+          setTimeout(() => window.location.href = '/dashboard', 1200);
+          return;
+        }
+
+        if (!window.PaystackPop) {
+          throw new Error('Paystack checkout could not load. Check your connection and try again.');
+        }
+        const res = await fetch('/api/paystack/initialize', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ slug, billing_cycle: selectedBillingCycle }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to update plan');
-        statusEl.textContent = data.message;
-        statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
-        setTimeout(() => window.location.href = '/dashboard', 900);
+        if (!res.ok) throw new Error(data.error || 'Could not start Paystack checkout.');
+
+        const popup = new PaystackPop();
+        popup.newTransaction({
+          key: data.publicKey,
+          email: data.email,
+          amount: data.amount,
+          currency: data.currency,
+          reference: data.reference,
+          onSuccess: async (transaction) => {
+            try {
+              const verifyResponse = await fetch('/api/paystack/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  reference: transaction.reference || transaction.trxref || data.reference,
+                }),
+              });
+              const result = await verifyResponse.json();
+              if (!verifyResponse.ok && verifyResponse.status !== 202) {
+                throw new Error(result.error || 'Payment verification failed.');
+              }
+              statusEl.textContent = result.message || `${data.planName} payment is being verified.`;
+              statusEl.className = `max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium ${
+                verifyResponse.status === 202
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              }`;
+              if (result.success) {
+                setTimeout(() => window.location.href = '/dashboard', 1200);
+              }
+            } catch (error) {
+              statusEl.textContent = error.message;
+              statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-red-50 text-red-800 border border-red-200';
+            } finally {
+              renderBillingCycle();
+            }
+          },
+          onCancel: () => {
+            statusEl.textContent = 'Checkout closed before confirmation. If you completed payment, refresh your account shortly.';
+            statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-amber-50 text-amber-800 border border-amber-200';
+            renderBillingCycle();
+          },
+          onError: (error) => {
+            statusEl.textContent = error.message || 'Paystack checkout failed to load.';
+            statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-red-50 text-red-800 border border-red-200';
+            renderBillingCycle();
+          },
+        });
       } catch (err) {
         statusEl.textContent = err.message;
         statusEl.className = 'max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium bg-red-50 text-red-800 border border-red-200';
-        btn.disabled = false;
+        btn.textContent = originalLabel;
+        renderBillingCycle();
       }
     });
   }

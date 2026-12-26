@@ -7,12 +7,16 @@ const defaultDbClient = 'mysql';
 const dbClient = (process.env.DB_CLIENT || defaultDbClient).toLowerCase();
 const workerMode = process.env.WHATSAPP_WORKER_MODE
   || (nodeEnv === 'production' ? 'remote' : 'local');
+const paystackMode = process.env.PAYSTACK_MODE || 'test';
 
 if (dbClient !== 'mysql') {
   throw new Error(`Unsupported DB_CLIENT "${dbClient}". This application requires MySQL.`);
 }
 if (workerMode !== 'local' && workerMode !== 'remote') {
   throw new Error(`Unsupported WHATSAPP_WORKER_MODE "${workerMode}". Use "local" or "remote".`);
+}
+if (paystackMode !== 'test' && paystackMode !== 'live') {
+  throw new Error('Unsupported PAYSTACK_MODE. Use "test" or "live".');
 }
 
 if (nodeEnv === 'production') {
@@ -46,6 +50,13 @@ module.exports = {
     database: process.env.DB_NAME || 'webwhatsapp',
     sslCa: process.env.DB_SSL_CA || '',
     allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
+  },
+  paystack: {
+    mode: paystackMode,
+    publicKey: process.env.PAYSTACK_PUBLIC_KEY || '',
+    secretKey: process.env.PAYSTACK_SECRET_KEY || '',
+    webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET || '',
+    currency: process.env.PAYSTACK_CURRENCY || 'KES',
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'dev-whatsapp-api-secret-change-in-production',

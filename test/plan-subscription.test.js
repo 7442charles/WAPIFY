@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const test = require('node:test');
+const vm = require('node:vm');
 
 process.env.NODE_ENV = 'test';
 process.env.DB_CLIENT = 'mysql';
@@ -14,7 +15,7 @@ const config = require('../src/config/env');
 const app = require('../src/app');
 const { initDatabase } = require('../src/db/init');
 
-test('paid checkout stays blocked until Paystack while admin annual assignments last 12 months', async (t) => {
+test('direct paid plan changes cannot bypass Paystack and admin annual assignments last 12 months', async (t) => {
   const suffix = randomUUID();
   const clientEmail = `annual-client-${suffix}@example.com`;
   const adminEmail = `annual-admin-${suffix}@example.com`;
@@ -60,6 +61,11 @@ test('paid checkout stays blocked until Paystack while admin annual assignments 
   assert.match(pricingHtml, /data-billing-cycle="annual"/);
   assert.match(pricingHtml, /Ksh 4,800/);
   assert.doesNotMatch(pricingHtml, /href="\/admin\/login"/);
+  const inlineScripts = [...pricingHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
+  assert.ok(inlineScripts.length > 0);
+  for (const [, script] of inlineScripts) {
+    if (script.trim()) new vm.Script(script);
+  }
 
   const clientToken = jwt.sign({ userId: clientId }, config.jwt.secret);
   const subscribeResponse = await fetch(`${origin}/api/plans/subscribe`, {
@@ -72,12 +78,30 @@ test('paid checkout stays blocked until Paystack while admin annual assignments 
   });
   const subscribeBody = await subscribeResponse.json();
   assert.equal(subscribeResponse.status, 503);
-  assert.match(subscribeBody.error, /Paystack is connected/);
+  assert.match(subscribeBody.error, /Paystack checkout/);
   const [[unchargedUser]] = await pool.query(
     'SELECT plan_id FROM users WHERE id = ?',
     [clientId]
   );
   assert.equal(unchargedUser.plan_id, null);
+
+  const trialResponse = await fetch(`${origin}/api/plans/subscribe`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${clientToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ slug: 'trial', billing_cycle: 'annual' }),
+  });
+  assert.equal(trialResponse.status, 200);
+  const [[trialUser]] = await pool.query(
+    `SELECT p.slug, u.billing_cycle, TIMESTAMPDIFF(DAY, NOW(), u.plan_expires_at) AS remaining_days
+     FROM users u JOIN plans p ON p.id = u.plan_id WHERE u.id = ?`,
+    [clientId]
+  );
+  assert.equal(trialUser.slug, 'trial');
+  assert.equal(trialUser.billing_cycle, 'monthly');
+  assert.ok(trialUser.remaining_days >= 2 && trialUser.remaining_days <= 3);
 
   const adminToken = jwt.sign({ userId: adminId }, config.jwt.secret);
   const monthlyAdminResponse = await fetch(`${origin}/api/admin/users/${clientId}/plan`, {
@@ -115,7 +139,7 @@ test('paid checkout stays blocked until Paystack while admin annual assignments 
   const adminHtml = await adminPage.text();
   assert.equal(adminPage.status, 200);
   assert.match(adminHtml, /admin-plans-grid/);
-  assert.match(adminHtml, /Paid checkout is disabled/);
+  assert.match(adminHtml, /Paid checkouts are confirmed through Paystack/);
 
   const [[subscription]] = await pool.query(
     `SELECT u.billing_cycle, p.slug AS plan_slug,
