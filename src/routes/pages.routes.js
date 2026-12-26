@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../config/database');
 const config = require('../config/env');
 const { optionalAuth } = require('../middleware/auth');
+const { withPlanPricing } = require('../utils/planPricing');
 
 const router = express.Router();
 
@@ -11,7 +12,7 @@ async function getPlans() {
   const [plans] = await pool.query(
     'SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended, features FROM plans ORDER BY price_ksh ASC, id ASC'
   );
-  return plans;
+  return plans.map(withPlanPricing);
 }
 
 router.get('/', async (req, res) => {

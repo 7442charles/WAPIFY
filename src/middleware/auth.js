@@ -17,6 +17,7 @@ async function loadUserWithPlan(userId) {
   const [rows] = await pool.query(
     `SELECT u.id, u.email, u.role, u.account_type, u.company_name,
             u.plan_id, u.plan_expires_at, u.created_at,
+            u.billing_cycle,
             p.slug AS plan_slug, p.name AS plan_name,
             p.price_ksh AS plan_price_ksh, p.max_accounts AS max_accounts
      FROM users u

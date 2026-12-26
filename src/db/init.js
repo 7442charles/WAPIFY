@@ -39,7 +39,7 @@ const DEFAULT_PLANS = [
     price_ksh: 900,
     billing_days: 30,
     max_accounts: 3,
-    is_recommended: 0,
+    is_recommended: 1,
     features: [
       '3 WhatsApp instances',
       'Valid for 30 days',
@@ -53,7 +53,7 @@ const DEFAULT_PLANS = [
     price_ksh: 1800,
     billing_days: 30,
     max_accounts: 5,
-    is_recommended: 1,
+    is_recommended: 0,
     features: [
       '5 WhatsApp instances',
       'Valid for 30 days',
@@ -165,6 +165,7 @@ async function initDatabase() {
   await ensureColumn('users', 'account_type', "ENUM('individual', 'business') NOT NULL DEFAULT 'individual' AFTER role");
   await ensureColumn('users', 'company_name', 'VARCHAR(120) NULL AFTER account_type');
   await ensureColumn('users', 'plan_id', 'INT NULL AFTER company_name');
+  await ensureColumn('users', 'billing_cycle', "ENUM('monthly', 'annual') NOT NULL DEFAULT 'monthly' AFTER plan_id");
   await ensureColumn('users', 'plan_expires_at', 'TIMESTAMP NULL AFTER plan_id');
 
   // Migrate legacy 'user' role to 'client' if present

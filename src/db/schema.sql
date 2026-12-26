@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   account_type ENUM('individual', 'business') NOT NULL DEFAULT 'individual',
   company_name VARCHAR(120) NULL,
   plan_id INT NULL,
+  billing_cycle ENUM('monthly', 'annual') NOT NULL DEFAULT 'monthly',
   plan_expires_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

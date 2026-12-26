@@ -68,7 +68,7 @@ router.get('/users', async (req, res) => {
   try {
     const [users] = await pool.query(
       `SELECT u.id, u.email, u.role, u.account_type, u.company_name,
-              u.plan_expires_at, u.created_at,
+              u.billing_cycle, u.plan_expires_at, u.created_at,
               p.slug AS plan_slug, p.name AS plan_name, p.max_accounts,
               COUNT(DISTINCT wa.id) AS total_accounts,
               SUM(CASE WHEN wa.status = 'connected' THEN 1 ELSE 0 END) AS connected_accounts
@@ -92,16 +92,30 @@ router.patch('/users/:id/plan', async (req, res) => {
   try {
     const userId = Number(req.params.id);
     const slug = String(req.body?.plan_slug || '').trim().toLowerCase();
+    const requestedCycle = String(req.body?.billing_cycle || 'monthly').trim().toLowerCase();
+    if (!['monthly', 'annual'].includes(requestedCycle)) {
+      return res.status(400).json({ error: 'Billing cycle must be monthly or annual.' });
+    }
+
     const [planRows] = await pool.query('SELECT * FROM plans WHERE slug = ? LIMIT 1', [slug]);
     if (planRows.length === 0) {
       return res.status(404).json({ error: 'Plan not found' });
     }
     const plan = planRows[0];
+    const billingCycle = plan.slug === 'trial' ? 'monthly' : requestedCycle;
+    const expiryExpression = billingCycle === 'annual'
+      ? 'DATE_ADD(NOW(), INTERVAL 12 MONTH)'
+      : 'DATE_ADD(NOW(), INTERVAL ? DAY)';
+    const params = billingCycle === 'annual'
+      ? [plan.id, billingCycle, userId]
+      : [plan.id, billingCycle, plan.billing_days, userId];
     await pool.query(
-      `UPDATE users SET plan_id = ?, plan_expires_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?`,
-      [plan.id, plan.billing_days, userId]
+      `UPDATE users
+       SET plan_id = ?, billing_cycle = ?, plan_expires_at = ${expiryExpression}
+       WHERE id = ?`,
+      params
     );
-    return res.json({ ok: true, userId, plan: plan.slug });
+    return res.json({ ok: true, userId, plan: plan.slug, billing_cycle: billingCycle });
   } catch (err) {
     console.error('Admin assign plan error:', err);
     return res.status(500).json({ error: 'Failed to update client plan' });

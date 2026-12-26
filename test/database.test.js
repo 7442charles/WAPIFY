@@ -25,7 +25,7 @@ test('MySQL initializes idempotently and enforces account foreign keys', async (
   await initDatabase();
 
   const [plans] = await pool.query(
-    `SELECT slug, features FROM plans
+    `SELECT slug, features, is_recommended FROM plans
      WHERE slug IN ('trial', 'basic', 'standard', 'enterprise')
      ORDER BY id`
   );
@@ -34,12 +34,19 @@ test('MySQL initializes idempotently and enforces account foreign keys', async (
     ? JSON.parse(plans[0].features)
     : plans[0].features;
   assert.equal(features[0], '1 WhatsApp instance');
+  assert.equal(plans.find((plan) => plan.slug === 'standard').is_recommended, 1);
+  assert.equal(plans.find((plan) => plan.slug === 'enterprise').is_recommended, 0);
 
   const [userResult] = await pool.query(
     'INSERT INTO users (email, password_hash) VALUES (?, ?)',
     [email, 'test-hash']
   );
   userId = userResult.insertId;
+  const [[userBilling]] = await pool.query(
+    'SELECT billing_cycle FROM users WHERE id = ?',
+    [userId]
+  );
+  assert.equal(userBilling.billing_cycle, 'monthly');
   await pool.query("UPDATE users SET updated_at = '2000-01-01 00:00:00' WHERE id = ?", [userId]);
   const [[userBeforeUpdate]] = await pool.query(
     'SELECT updated_at FROM users WHERE id = ?',
