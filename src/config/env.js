@@ -7,7 +7,7 @@ const defaultDbClient = 'mysql';
 const dbClient = (process.env.DB_CLIENT || defaultDbClient).toLowerCase();
 const workerMode = process.env.WHATSAPP_WORKER_MODE
   || (nodeEnv === 'production' ? 'remote' : 'local');
-const paystackMode = process.env.PAYSTACK_MODE || 'test';
+const paystackMode = process.env.PAYSTACK_MODE || 'live';
 
 if (dbClient !== 'mysql') {
   throw new Error(`Unsupported DB_CLIENT "${dbClient}". This application requires MySQL.`);
