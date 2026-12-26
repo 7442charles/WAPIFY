@@ -28,9 +28,6 @@ if (nodeEnv === 'production') {
   if (!process.env.DB_PASSWORD) {
     throw new Error('DB_PASSWORD must be set when using MySQL in production.');
   }
-  if (!process.env.DB_SSL_CA) {
-    throw new Error('DB_SSL_CA must point to a trusted MySQL CA certificate in production.');
-  }
   if (!process.env.WORKER_SHARED_TOKEN || process.env.WORKER_SHARED_TOKEN.length < 32) {
     throw new Error('WORKER_SHARED_TOKEN must be set to at least 32 characters when using remote WhatsApp workers.');
   }
@@ -48,6 +45,7 @@ module.exports = {
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'webwhatsapp',
     sslCa: process.env.DB_SSL_CA || '',
+    allowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   },
   jwt: {
     secret: process.env.JWT_SECRET || 'dev-whatsapp-api-secret-change-in-production',

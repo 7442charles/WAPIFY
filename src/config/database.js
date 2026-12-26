@@ -10,6 +10,9 @@ const connectionConfig = {
   ...(config.db.sslCa
     ? { ssl: { ca: fs.readFileSync(config.db.sslCa) } }
     : {}),
+  ...(config.db.allowPublicKeyRetrieval
+    ? { allowPublicKeyRetrieval: true }
+    : {}),
 };
 
 async function ensureDatabaseExists() {
