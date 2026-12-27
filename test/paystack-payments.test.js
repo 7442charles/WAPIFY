@@ -107,6 +107,7 @@ test('Paystack one-time payments verify amounts, fulfill once, and accept signed
   const monthlyInit = await monthlyInitResponse.json();
   assert.equal(monthlyInit.amount, 50000);
 
+  const webhookPaidAt = new Date();
   const webhookBody = Buffer.from(JSON.stringify({
     event: 'charge.success',
     data: {
@@ -115,7 +116,7 @@ test('Paystack one-time payments verify amounts, fulfill once, and accept signed
       reference: monthlyInit.reference,
       amount: monthlyInit.amount,
       currency: 'KES',
-      paid_at: new Date().toISOString(),
+      paid_at: webhookPaidAt.toISOString(),
       customer: { email },
     },
   }));
@@ -133,6 +134,15 @@ test('Paystack one-time payments verify amounts, fulfill once, and accept signed
     body: webhookBody,
   });
   assert.equal(webhookResponse.status, 200);
+  const [[savedPayment]] = await pool.query(
+    'SELECT paid_at FROM plan_payments WHERE reference = ?',
+    [monthlyInit.reference]
+  );
+  assert.ok(savedPayment.paid_at instanceof Date);
+  assert.equal(
+    Math.floor(savedPayment.paid_at.getTime() / 1000),
+    Math.floor(webhookPaidAt.getTime() / 1000)
+  );
 
   const [[expiryBeforeDuplicate]] = await pool.query(
     'SELECT UNIX_TIMESTAMP(plan_expires_at) AS expiry FROM users WHERE id = ?',

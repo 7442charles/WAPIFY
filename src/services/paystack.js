@@ -13,6 +13,14 @@ function paymentError(statusCode, message) {
   return error;
 }
 
+function normalizePaystackPaidAt(value) {
+  const paidAt = value ? new Date(value) : new Date();
+  if (Number.isNaN(paidAt.getTime())) {
+    throw paymentError(400, 'Paystack payment timestamp is invalid.');
+  }
+  return paidAt;
+}
+
 function ensurePaystackConfigured() {
   const { mode, publicKey, secretKey, currency } = config.paystack;
   const expectedPublicPrefix = mode === 'live' ? 'pk_live_' : 'pk_test_';
@@ -222,6 +230,7 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
       return { found: true, paid: false, status: payment.status };
     }
 
+    const paidAt = normalizePaystackPaidAt(transaction.paid_at || transaction.paidAt);
     planName = payment.plan_name;
     const expiryExpression = payment.billing_cycle === 'annual'
       ? 'DATE_ADD(NOW(), INTERVAL 12 MONTH)'
@@ -238,7 +247,7 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
        WHERE id = ?`,
       [
         transaction.id ? String(transaction.id) : null,
-        transaction.paid_at || transaction.paidAt || new Date(),
+        paidAt,
         payment.id,
       ]
     );
