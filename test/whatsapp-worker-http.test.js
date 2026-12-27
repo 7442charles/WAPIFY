@@ -77,14 +77,26 @@ test('API gateway reaches the assigned worker and rejects unauthenticated calls'
     'PAIR-CODE'
   );
 
-  manager.getSessionState = () => ({
+  let mockSessionState = {
+    status: 'qr_ready',
+    sessionId: 'qr-session',
+    userId,
+    qrDataUrl: 'data:image/png;base64,test-qr',
+    pairingCode: null,
+    errorMessage: null,
+  };
+  manager.getSessionState = () => mockSessionState;
+  const qrSession = await gateway.getSessionState(accountResult.insertId);
+  assert.equal(qrSession.qrDataUrl, 'data:image/png;base64,test-qr');
+
+  mockSessionState = {
     status: 'failed',
     sessionId: 'failed-session',
     userId,
     qrDataUrl: null,
     pairingCode: null,
     errorMessage: 'WhatsApp Web did not finish loading',
-  });
+  };
   const stateResponse = await fetch(
     `${baseUrl}/internal/accounts/${accountResult.insertId}/state`,
     { headers: { 'X-Wapify-Worker-Token': config.whatsapp.workerSharedToken } }

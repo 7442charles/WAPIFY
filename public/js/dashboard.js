@@ -371,6 +371,17 @@
   el.qrMethodButton.addEventListener('click', () => setConnectionMethod('qr'));
   el.phoneMethodButton.addEventListener('click', () => setConnectionMethod('phone'));
 
+  el.qrImage.addEventListener('load', () => {
+    if (!el.qrImage.hidden) {
+      el.qrDialogStatus.textContent = 'QR code loaded. Scan it with WhatsApp to connect.';
+    }
+  });
+  el.qrImage.addEventListener('error', () => {
+    if (!el.qrImage.hidden) {
+      el.qrDialogStatus.textContent = 'QR data was received but could not be displayed. Check the browser console and app logs.';
+    }
+  });
+
   el.pairingCodeForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!state.qrPairingAvailable) {

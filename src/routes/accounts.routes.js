@@ -12,8 +12,21 @@ const {
 } = require('../services/whatsappGateway');
 
 const router = express.Router();
+const loggedQrApiStates = new Map();
 
 router.use(authenticateJWT);
+
+function logQrApiState(accountId, status, qrDataUrl) {
+  const qrAvailable = typeof qrDataUrl === 'string' && qrDataUrl.startsWith('data:image/');
+  const stateKey = `${status}:${qrAvailable}`;
+  if (loggedQrApiStates.get(accountId) === stateKey) return;
+
+  loggedQrApiStates.set(accountId, stateKey);
+  const qrDetails = qrAvailable
+    ? `present (${Buffer.byteLength(qrDataUrl, 'utf8')} bytes)`
+    : 'absent';
+  console.info(`QR API account #${accountId}: status=${status}, QR image ${qrDetails}.`);
+}
 
 function generateApiKey() {
   return `wa_${crypto.randomBytes(32).toString('hex')}`;
@@ -151,11 +164,15 @@ router.get('/:id/qr', async (req, res) => {
       session = await startSession(account);
     }
 
+    const status = session?.status || account.status;
+    const qrDataUrl = session?.qrDataUrl || null;
+    logQrApiState(accountId, status, qrDataUrl);
+
     return res.json({
       id: account.id,
-      status: session?.status || account.status,
+      status,
       phoneNumber: account.phone_number,
-      qrDataUrl: session?.qrDataUrl || null,
+      qrDataUrl,
       pairingCode: session?.pairingCode || null,
       error: session?.errorMessage || null,
     });
