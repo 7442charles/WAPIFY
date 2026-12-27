@@ -119,8 +119,8 @@
         const qrBtn = document.createElement('button');
         qrBtn.type = 'button';
         qrBtn.className = 'px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700';
-        qrBtn.textContent = 'Connect';
-        qrBtn.addEventListener('click', () => openQrModal(acc.id));
+        qrBtn.textContent = acc.status === 'failed' ? 'Retry connection' : 'Connect';
+        qrBtn.addEventListener('click', () => openQrModal(acc.id, acc.status === 'failed'));
         actions.appendChild(qrBtn);
       } else if (acc.status === 'authenticated') {
         const connecting = document.createElement('span');
@@ -245,7 +245,7 @@
     }`;
   }
 
-  async function openQrModal(accountId) {
+  async function openQrModal(accountId, retry = false) {
     if (state.qrPollTimer) clearInterval(state.qrPollTimer);
     state.qrAccountId = accountId;
     state.qrStatus = null;
@@ -292,6 +292,15 @@
           return;
         }
 
+        if (data.status === 'failed') {
+          clearInterval(state.qrPollTimer);
+          state.qrPollTimer = null;
+          el.qrDialogStatus.textContent = data.error || 'WhatsApp failed to initialize. Check the server logs for details.';
+          showStatus(el.qrDialogStatus.textContent, 'error');
+          await loadAccounts().catch((err) => showStatus(err.message, 'error'));
+          return;
+        }
+
         if (data.status === 'authenticated') {
           el.qrDialogStatus.textContent = 'WhatsApp authenticated. Finishing the connection...';
           if (!state.qrAuthenticated) {
@@ -311,7 +320,7 @@
           return;
         }
 
-        if (data.status === 'failed' || (state.qrAuthenticated && data.status === 'disconnected')) {
+        if (state.qrAuthenticated && data.status === 'disconnected') {
           clearInterval(state.qrPollTimer);
           state.qrPollTimer = null;
           if (el.qrDialog.open) el.qrDialog.close();
@@ -342,9 +351,21 @@
       }
     };
 
+    if (retry) {
+      el.qrDialogStatus.textContent = 'Retrying WhatsApp Web initialization...';
+      try {
+        await apiFetch(`/api/accounts/${accountId}/retry`, { method: 'POST' });
+      } catch (err) {
+        el.qrDialogStatus.textContent = err.message;
+        return;
+      }
+    }
+
     await poll();
-    if (state.qrPollTimer) clearInterval(state.qrPollTimer);
-    state.qrPollTimer = setInterval(poll, 2500);
+    if (!['connected', 'failed'].includes(state.qrStatus)) {
+      if (state.qrPollTimer) clearInterval(state.qrPollTimer);
+      state.qrPollTimer = setInterval(poll, 1000);
+    }
   }
 
   el.qrMethodButton.addEventListener('click', () => setConnectionMethod('qr'));

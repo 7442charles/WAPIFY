@@ -147,7 +147,7 @@ router.get('/:id/qr', async (req, res) => {
     const account = rows[0];
     let session = await getSessionState(account.id);
 
-    if (!session && account.status !== 'connected') {
+    if (!session && account.status !== 'connected' && account.status !== 'failed') {
       session = await startSession(account);
     }
 
@@ -157,11 +157,42 @@ router.get('/:id/qr', async (req, res) => {
       phoneNumber: account.phone_number,
       qrDataUrl: session?.qrDataUrl || null,
       pairingCode: session?.pairingCode || null,
+      error: session?.errorMessage || null,
     });
   } catch (err) {
     console.error('Get QR error:', err);
     return res.status(err.statusCode || 500).json({
       error: err.statusCode === 503 ? err.message : 'Failed to retrieve QR code',
+    });
+  }
+});
+
+router.post('/:id/retry', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+    if (rows[0].status !== 'failed') {
+      return res.status(409).json({ error: 'This WhatsApp account is not in a failed state.' });
+    }
+
+    await destroySession(accountId, rows[0].session_id);
+    await pool.query(
+      "UPDATE whatsapp_accounts SET status = 'disconnected' WHERE id = ?",
+      [accountId]
+    );
+    await startSession({ ...rows[0], status: 'disconnected' });
+    console.info(`WhatsApp account #${accountId}: retry requested by its owner.`);
+    return res.status(202).json({ status: 'starting' });
+  } catch (err) {
+    console.error('Retry WhatsApp session error:', err);
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode ? err.message : 'Failed to retry WhatsApp session',
     });
   }
 });

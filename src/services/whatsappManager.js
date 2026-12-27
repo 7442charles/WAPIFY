@@ -7,6 +7,7 @@ const { logActivity } = require('./activityLogger');
 
 // In-memory map: accountId -> { client, qrDataUrl, status, sessionId, userId }
 const activeSessions = new Map();
+const WHATSAPP_AUTH_TIMEOUT_MS = 60000;
 
 function formatChatId(recipient) {
   const trimmed = String(recipient).trim();
@@ -42,13 +43,13 @@ async function startSession(account) {
 
   const client = new Client({
     authStrategy: new LocalAuth({ clientId: account.session_id }),
+    authTimeoutMs: WHATSAPP_AUTH_TIMEOUT_MS,
     puppeteer: {
       headless: true,
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
       args: [
         '--no-sandbox',
         '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
         '--disable-gpu',
       ],
     },
@@ -59,21 +60,44 @@ async function startSession(account) {
     qrDataUrl: null,
     pairingCode: null,
     status: account.status || 'disconnected',
+    errorMessage: null,
     sessionId: account.session_id,
     userId: account.user_id,
   };
+  const sessionStartedAt = Date.now();
   activeSessions.set(account.id, sessionState);
-  console.info(`WhatsApp account #${account.id}: starting session initialization.`);
+  console.info(
+    `WhatsApp account #${account.id}: starting session initialization (60s WhatsApp Web timeout).`
+  );
+
+  let lastLoadingBucket = -10;
+  client.on('loading_screen', (percent) => {
+    const loadingBucket = Math.floor(percent / 10) * 10;
+    if (loadingBucket > lastLoadingBucket) {
+      lastLoadingBucket = loadingBucket;
+      console.info(`WhatsApp account #${account.id}: WhatsApp Web loading ${percent}%.`);
+    }
+  });
+
+  client.on('change_state', (state) => {
+    console.info(`WhatsApp account #${account.id}: connection state changed to ${state}.`);
+  });
 
   client.on('qr', async (qr) => {
-    console.info(`WhatsApp account #${account.id}: QR code received; creating display image.`);
+    const qrReceivedAt = Date.now();
+    console.info(
+      `WhatsApp account #${account.id}: QR code received after ${((qrReceivedAt - sessionStartedAt) / 1000).toFixed(1)}s; creating display image.`
+    );
     try {
-      const qrDataUrl = await QRCode.toDataURL(qr);
+      const qrDataUrl = await QRCode.toDataURL(qr, { width: 280 });
       sessionState.qrDataUrl = qrDataUrl;
       sessionState.pairingCode = null;
       sessionState.status = 'qr_ready';
+      sessionState.errorMessage = null;
       await updateAccountStatus(account.id, { status: 'qr_ready' });
-      console.info(`WhatsApp account #${account.id}: QR code is ready to display.`);
+      console.info(
+        `WhatsApp account #${account.id}: QR code is ready after ${((Date.now() - sessionStartedAt) / 1000).toFixed(1)}s (${((Date.now() - qrReceivedAt) / 1000).toFixed(2)}s to encode and persist).`
+      );
     } catch (err) {
       console.error(`Failed to generate QR for account ${account.id}:`, err.message);
     }
@@ -88,8 +112,11 @@ async function startSession(account) {
     sessionState.qrDataUrl = null;
     sessionState.pairingCode = null;
     sessionState.status = 'authenticated';
+    sessionState.errorMessage = null;
     await updateAccountStatus(account.id, { status: 'authenticated' });
-    console.info(`WhatsApp account #${account.id}: authenticated; waiting for the client to become ready.`);
+    console.info(
+      `WhatsApp account #${account.id}: authenticated after ${((Date.now() - sessionStartedAt) / 1000).toFixed(1)}s; waiting for the client to become ready.`
+    );
   });
 
   client.on('ready', async () => {
@@ -97,6 +124,7 @@ async function startSession(account) {
     sessionState.qrDataUrl = null;
     sessionState.pairingCode = null;
     sessionState.status = 'connected';
+    sessionState.errorMessage = null;
     await updateAccountStatus(account.id, {
       status: 'connected',
       phone_number: phoneNumber,
@@ -108,13 +136,16 @@ async function startSession(account) {
       action: 'WA_CONNECTED',
       details: { phoneNumber, sessionId: account.session_id },
     });
-    console.info(`WhatsApp account #${account.id}: connected and ready.`);
+    console.info(
+      `WhatsApp account #${account.id}: connected and ready after ${((Date.now() - sessionStartedAt) / 1000).toFixed(1)}s.`
+    );
   });
 
   client.on('auth_failure', async (msg) => {
     sessionState.qrDataUrl = null;
     sessionState.pairingCode = null;
     sessionState.status = 'failed';
+    sessionState.errorMessage = msg;
     await updateAccountStatus(account.id, { status: 'failed' });
     await logActivity({
       userId: account.user_id,
@@ -129,6 +160,7 @@ async function startSession(account) {
     sessionState.qrDataUrl = null;
     sessionState.pairingCode = null;
     sessionState.status = 'disconnected';
+    sessionState.errorMessage = null;
     activeSessions.delete(account.id);
     await updateAccountStatus(account.id, { status: 'disconnected' });
     await logActivity({
@@ -227,14 +259,19 @@ async function startSession(account) {
   });
 
   client.initialize().catch(async (err) => {
-    console.error(`WhatsApp init failed for account ${account.id}:`, err.message);
-    sessionState.status = 'failed';
+    console.error(
+      `WhatsApp initialization failed for account ${account.id} after ${((Date.now() - sessionStartedAt) / 1000).toFixed(1)}s:`,
+      err
+    );
     try {
       await client.destroy();
     } catch (cleanupError) {
       console.error(`Failed to clean up browser for account ${account.id}:`, cleanupError.message);
     }
-    activeSessions.delete(account.id);
+    sessionState.client = null;
+    sessionState.status = 'failed';
+    sessionState.errorMessage = err instanceof Error ? err.message : String(err);
+    activeSessions.set(account.id, sessionState);
     try {
       await updateAccountStatus(account.id, { status: 'failed' });
     } catch (statusError) {
@@ -413,8 +450,8 @@ async function destroySession(accountId, sessionId, { removeAuthData = false } =
       console.error(`Error destroying client for account ${accountId}:`, err.message);
       throw err;
     }
-    activeSessions.delete(accountId);
   }
+  activeSessions.delete(accountId);
 
   if (removeAuthData && sessionId) {
     const authDir = path.join(process.cwd(), '.wwebjs_auth', `session-${sessionId}`);
@@ -446,7 +483,7 @@ async function shutdownSessions() {
   const sessions = [...activeSessions.entries()];
   for (const [accountId, session] of sessions) {
     try {
-      await session.client.destroy();
+      if (session.client) await session.client.destroy();
     } catch (err) {
       console.error(`Error stopping WhatsApp client for account ${accountId}:`, err.message);
     }

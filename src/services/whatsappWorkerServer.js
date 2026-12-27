@@ -57,6 +57,7 @@ function serializeSession(session) {
     userId: session.userId,
     qrDataUrl: session.qrDataUrl,
     pairingCode: session.pairingCode,
+    errorMessage: session.errorMessage,
   };
 }
 

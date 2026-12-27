@@ -59,6 +59,7 @@ services:
     build: .
     command: ["node", "worker.js"]
     restart: unless-stopped
+    shm_size: 1gb
     environment:
       NODE_ENV: production
       DB_CLIENT: mysql
@@ -93,6 +94,7 @@ services:
     build: .
     command: ["node", "worker.js"]
     restart: unless-stopped
+    shm_size: 1gb
     environment:
       NODE_ENV: production
       DB_CLIENT: mysql

@@ -21,8 +21,10 @@ test('API gateway reaches the assigned worker and rejects unauthenticated calls'
   let server;
   let userId;
   const originalRequestPairingCode = manager.requestPairingCode;
+  const originalGetSessionState = manager.getSessionState;
   t.after(async () => {
     manager.requestPairingCode = originalRequestPairingCode;
+    manager.getSessionState = originalGetSessionState;
     if (server?.listening) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -74,4 +76,20 @@ test('API gateway reaches the assigned worker and rejects unauthenticated calls'
     await gateway.requestPairingCode(accountResult.insertId, '254712345678'),
     'PAIR-CODE'
   );
+
+  manager.getSessionState = () => ({
+    status: 'failed',
+    sessionId: 'failed-session',
+    userId,
+    qrDataUrl: null,
+    pairingCode: null,
+    errorMessage: 'WhatsApp Web did not finish loading',
+  });
+  const stateResponse = await fetch(
+    `${baseUrl}/internal/accounts/${accountResult.insertId}/state`,
+    { headers: { 'X-Wapify-Worker-Token': config.whatsapp.workerSharedToken } }
+  );
+  assert.equal(stateResponse.status, 200);
+  const statePayload = await stateResponse.json();
+  assert.equal(statePayload.session.errorMessage, 'WhatsApp Web did not finish loading');
 });
