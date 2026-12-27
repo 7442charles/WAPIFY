@@ -1,4 +1,5 @@
 const express = require('express');
+const pool = require('../config/database');
 const { authenticateJWT } = require('../middleware/auth');
 const {
   createPlanPayment,
@@ -8,6 +9,31 @@ const {
 } = require('../services/paystack');
 
 const router = express.Router();
+const terminalPaymentStatuses = new Set(['failed', 'abandoned', 'reversed']);
+
+router.get('/callback', async (req, res) => {
+  const reference = String(req.query.reference || req.query.trxref || '').trim();
+  if (!reference || reference.length > 96) {
+    return res.redirect('/pricing?payment=verification_failed');
+  }
+
+  try {
+    const [payments] = await pool.query(
+      'SELECT user_id FROM plan_payments WHERE reference = ? LIMIT 1',
+      [reference]
+    );
+    if (payments.length === 0) {
+      return res.redirect('/pricing?payment=verification_failed');
+    }
+
+    const result = await verifyPaymentForUser(reference, payments[0].user_id, req.ip);
+    if (result.paid) return res.redirect('/dashboard');
+    return res.redirect(`/pricing?payment=${terminalPaymentStatuses.has(result.status) ? 'verification_failed' : 'verification_pending'}`);
+  } catch (error) {
+    console.error('Paystack callback verification error:', error.message);
+    return res.redirect('/pricing?payment=verification_failed');
+  }
+});
 
 router.post('/initialize', authenticateJWT, async (req, res) => {
   try {

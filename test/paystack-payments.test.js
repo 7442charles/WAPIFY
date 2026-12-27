@@ -168,6 +168,13 @@ test('Paystack one-time payments verify amounts, fulfill once, and accept signed
   assert.ok(subscription.remaining_days >= 29 && subscription.remaining_days <= 30);
   assert.equal(subscription.expiry, expiryBeforeDuplicate.expiry);
 
+  const callbackResponse = await fetch(
+    `${origin}/api/paystack/callback?reference=${encodeURIComponent(monthlyInit.reference)}`,
+    { redirect: 'manual' }
+  );
+  assert.equal(callbackResponse.status, 302);
+  assert.equal(callbackResponse.headers.get('location'), '/dashboard');
+
   const overviewResponse = await fetch(`${origin}/api/admin/overview`, {
     headers: { Authorization: `Bearer ${adminToken}` },
   });

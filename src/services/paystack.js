@@ -90,7 +90,8 @@ async function getVerifiedTransaction(reference) {
         signal: AbortSignal.timeout(15000),
       }
     );
-  } catch {
+  } catch (error) {
+    console.error('Paystack transaction verification request failed:', error.message);
     throw paymentError(502, 'Could not reach Paystack to verify this payment.');
   }
 
@@ -101,7 +102,8 @@ async function getVerifiedTransaction(reference) {
     throw paymentError(502, 'Paystack returned an unreadable verification response.');
   }
   if (!response.ok || payload.status !== true || !payload.data) {
-    throw paymentError(502, 'Paystack could not verify this payment.');
+    const detail = typeof payload.message === 'string' ? payload.message : 'No transaction details returned.';
+    throw paymentError(502, `Paystack verification failed (HTTP ${response.status}): ${detail}`);
   }
   return payload.data;
 }

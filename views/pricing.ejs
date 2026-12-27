@@ -85,6 +85,63 @@
   const priceFormatter = new Intl.NumberFormat('en-KE', { maximumFractionDigits: 2 });
   let selectedBillingCycle = 'monthly';
 
+  const callbackStatus = new URLSearchParams(window.location.search).get('payment');
+  if (callbackStatus === 'verification_pending' || callbackStatus === 'verification_failed') {
+    statusEl.textContent = callbackStatus === 'verification_pending'
+      ? 'Payment is still being confirmed. Please do not pay again; your plan will activate once Paystack confirms it.'
+      : 'We could not confirm this payment yet. Please do not pay again; contact support if your account is not updated shortly.';
+    statusEl.className = `max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium ${
+      callbackStatus === 'verification_pending'
+        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+        : 'bg-red-50 text-red-800 border border-red-200'
+    }`;
+  }
+
+  function wait(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
+  }
+
+  async function verifyPayment(reference) {
+    let pendingResult;
+    let lastNetworkError;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      let response;
+      try {
+        response = await fetch('/api/paystack/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reference }),
+        });
+      } catch (error) {
+        lastNetworkError = error;
+        if (attempt === 4) throw error;
+        await wait(1000 * (attempt + 1));
+        continue;
+      }
+
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && response.status !== 202) return result;
+      if (response.status === 202) {
+        if (['failed', 'abandoned', 'reversed'].includes(result.status)) {
+          throw new Error(result.message || 'Paystack reports this transaction failed.');
+        }
+        pendingResult = result;
+        if (attempt < 4) {
+          await wait(1000 * (attempt + 1));
+          continue;
+        }
+        return { ...result, pending: true };
+      }
+      if (response.status === 502 && attempt < 4) {
+        await wait(1000 * (attempt + 1));
+        continue;
+      }
+      throw new Error(result.error || 'Payment verification failed.');
+    }
+    if (pendingResult) return { ...pendingResult, pending: true };
+    throw lastNetworkError || new Error('Payment verification failed.');
+  }
+
   function renderBillingCycle() {
     for (const toggle of document.querySelectorAll('.billing-cycle-btn')) {
       const selected = toggle.dataset.billingCycle === selectedBillingCycle;
@@ -200,20 +257,11 @@
           reference: data.reference,
           onSuccess: async (transaction) => {
             try {
-              const verifyResponse = await fetch('/api/paystack/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  reference: transaction.reference || transaction.trxref || data.reference,
-                }),
-              });
-              const result = await verifyResponse.json();
-              if (!verifyResponse.ok && verifyResponse.status !== 202) {
-                throw new Error(result.error || 'Payment verification failed.');
-              }
+              const reference = transaction.reference || transaction.trxref || data.reference;
+              const result = await verifyPayment(reference);
               statusEl.textContent = result.message || `${data.planName} payment is being verified.`;
               statusEl.className = `max-w-xl mx-auto mb-8 p-4 rounded-xl text-sm font-medium ${
-                verifyResponse.status === 202
+                result.pending
                   ? 'bg-amber-50 text-amber-800 border border-amber-200'
                   : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
               }`;
