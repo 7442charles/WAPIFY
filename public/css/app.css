@@ -215,6 +215,10 @@ textarea:focus {
   margin: auto;
 }
 
+.qr-dialog [hidden] {
+  display: none !important;
+}
+
 .theme-icon-dark {
   display: block;
 }

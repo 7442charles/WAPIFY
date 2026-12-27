@@ -233,8 +233,8 @@
 
   function setConnectionMethod(method) {
     const useQr = method === 'qr';
-    el.qrMethodPanel.classList.toggle('hidden', !useQr);
-    el.phoneMethodPanel.classList.toggle('hidden', useQr);
+    el.qrMethodPanel.hidden = !useQr;
+    el.phoneMethodPanel.hidden = useQr;
     el.qrMethodButton.setAttribute('aria-selected', String(useQr));
     el.phoneMethodButton.setAttribute('aria-selected', String(!useQr));
     el.qrMethodButton.className = `rounded-lg px-3 py-2 text-sm font-semibold ${
@@ -255,12 +255,11 @@
     state.keepQrPollingAfterClose = false;
     state.qrSuccessNotified = false;
     el.qrDialogStatus.textContent = 'Generating QR code...';
-    el.qrImage.classList.add('hidden');
+    el.qrImage.hidden = true;
     el.qrInstructions.textContent = 'Waiting for the QR code...';
-    el.qrInstructions.classList.remove('hidden');
-    el.pairingCodeResult.classList.add('hidden');
+    el.qrInstructions.hidden = false;
+    el.pairingCodeResult.hidden = true;
     el.pairingCode.textContent = '';
-    el.requestPairingCodeButton.disabled = true;
     setConnectionMethod('qr');
     el.qrDialog.showModal();
 
@@ -269,7 +268,6 @@
         const data = await apiFetch(`/api/accounts/${accountId}/qr`);
         state.qrStatus = data.status;
         state.qrPairingAvailable = data.status === 'qr_ready' && Boolean(data.qrDataUrl);
-        el.requestPairingCodeButton.disabled = !state.qrPairingAvailable;
 
         if (data.status === 'connected') {
           el.qrDialogStatus.textContent = 'WhatsApp connected successfully.';
@@ -324,20 +322,20 @@
 
         if (data.qrDataUrl) {
           el.qrImage.src = data.qrDataUrl;
-          el.qrImage.classList.remove('hidden');
-          el.qrInstructions.classList.add('hidden');
+          el.qrImage.hidden = false;
+          el.qrInstructions.hidden = true;
           el.qrInstructions.textContent = 'Open WhatsApp > Linked Devices > Link a Device and scan this QR code.';
           el.qrDialogStatus.textContent = 'WhatsApp is ready to connect.';
         } else {
-          el.qrImage.classList.add('hidden');
-          el.qrInstructions.classList.remove('hidden');
+          el.qrImage.hidden = true;
+          el.qrInstructions.hidden = false;
           el.qrInstructions.textContent = 'Waiting for the QR code...';
           el.qrDialogStatus.textContent = `Status: ${data.status}. Preparing the connection...`;
         }
 
         if (data.pairingCode) {
           el.pairingCode.textContent = data.pairingCode;
-          el.pairingCodeResult.classList.remove('hidden');
+          el.pairingCodeResult.hidden = false;
         }
       } catch (err) {
         el.qrDialogStatus.textContent = err.message;
@@ -354,21 +352,23 @@
 
   el.pairingCodeForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    el.requestPairingCodeButton.disabled = true;
+    if (!state.qrPairingAvailable) {
+      el.qrDialogStatus.textContent = 'WhatsApp is still preparing. Wait for the QR code to appear, then request a pairing code.';
+      return;
+    }
+
     el.qrDialogStatus.textContent = 'Requesting a pairing code...';
-    el.pairingCodeResult.classList.add('hidden');
+    el.pairingCodeResult.hidden = true;
     try {
       const data = await apiFetch(`/api/accounts/${state.qrAccountId}/pairing-code`, {
         method: 'POST',
         body: JSON.stringify({ phone_number: el.pairingPhoneNumber.value.trim() }),
       });
       el.pairingCode.textContent = data.pairingCode;
-      el.pairingCodeResult.classList.remove('hidden');
+      el.pairingCodeResult.hidden = false;
       el.qrDialogStatus.textContent = 'Enter the code in WhatsApp to finish connecting.';
     } catch (err) {
       el.qrDialogStatus.textContent = err.message;
-    } finally {
-      el.requestPairingCodeButton.disabled = !state.qrPairingAvailable;
     }
   });
 

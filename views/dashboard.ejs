@@ -201,21 +201,21 @@
     <button type="button" id="phone-method-button" role="tab" aria-selected="false" class="rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">Phone number</button>
   </div>
   <section id="qr-method-panel" role="tabpanel" class="mt-4">
-    <div class="bg-slate-100 rounded-xl min-h-[240px] flex items-center justify-center p-4">
-      <img id="qr-image" src="" alt="WhatsApp QR code" class="hidden max-w-[220px] w-full">
+    <div class="mx-auto my-5 flex aspect-square w-full max-w-[280px] items-center justify-center rounded-xl bg-slate-100 p-3">
+      <img id="qr-image" src="" alt="WhatsApp QR code" hidden class="h-full w-full object-contain">
       <p id="qr-instructions" class="text-center text-sm text-slate-600">Waiting for the QR code...</p>
     </div>
   </section>
-  <section id="phone-method-panel" role="tabpanel" class="mt-4 hidden">
+  <section id="phone-method-panel" role="tabpanel" class="mt-4" hidden>
     <form id="pairing-code-form" class="space-y-3">
       <div>
         <label for="pairing-phone-number" class="mb-1 block text-sm font-semibold text-slate-700">WhatsApp phone number</label>
         <input id="pairing-phone-number" type="tel" autocomplete="tel" required placeholder="+254712345678" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
         <p class="mt-1 text-xs text-slate-500">Include the country code, for example +254712345678.</p>
       </div>
-      <button id="request-pairing-code-button" type="submit" class="w-full rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50" disabled>Get pairing code</button>
+      <button id="request-pairing-code-button" type="submit" class="w-full rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white">Get pairing code</button>
     </form>
-    <div id="pairing-code-result" class="mt-4 hidden rounded-xl bg-slate-100 p-4 text-center">
+    <div id="pairing-code-result" class="mt-4 rounded-xl bg-slate-100 p-4 text-center" hidden>
       <p class="text-sm text-slate-600">On WhatsApp, open Linked Devices, choose Link with phone number, then enter:</p>
       <p id="pairing-code" class="mt-2 font-mono text-2xl font-bold tracking-widest text-slate-900"></p>
     </div>

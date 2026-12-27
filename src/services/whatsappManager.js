@@ -63,14 +63,17 @@ async function startSession(account) {
     userId: account.user_id,
   };
   activeSessions.set(account.id, sessionState);
+  console.info(`WhatsApp account #${account.id}: starting session initialization.`);
 
   client.on('qr', async (qr) => {
+    console.info(`WhatsApp account #${account.id}: QR code received; creating display image.`);
     try {
       const qrDataUrl = await QRCode.toDataURL(qr);
       sessionState.qrDataUrl = qrDataUrl;
       sessionState.pairingCode = null;
       sessionState.status = 'qr_ready';
       await updateAccountStatus(account.id, { status: 'qr_ready' });
+      console.info(`WhatsApp account #${account.id}: QR code is ready to display.`);
     } catch (err) {
       console.error(`Failed to generate QR for account ${account.id}:`, err.message);
     }
@@ -78,6 +81,7 @@ async function startSession(account) {
 
   client.on('code', (code) => {
     sessionState.pairingCode = code;
+    console.info(`WhatsApp account #${account.id}: phone pairing code generated or refreshed (value omitted).`);
   });
 
   client.on('authenticated', async () => {
@@ -85,6 +89,7 @@ async function startSession(account) {
     sessionState.pairingCode = null;
     sessionState.status = 'authenticated';
     await updateAccountStatus(account.id, { status: 'authenticated' });
+    console.info(`WhatsApp account #${account.id}: authenticated; waiting for the client to become ready.`);
   });
 
   client.on('ready', async () => {
@@ -103,7 +108,7 @@ async function startSession(account) {
       action: 'WA_CONNECTED',
       details: { phoneNumber, sessionId: account.session_id },
     });
-    console.log(`WhatsApp account #${account.id} (${phoneNumber || account.session_id}) ready`);
+    console.info(`WhatsApp account #${account.id}: connected and ready.`);
   });
 
   client.on('auth_failure', async (msg) => {
@@ -117,6 +122,7 @@ async function startSession(account) {
       action: 'WA_AUTH_FAILURE',
       details: { message: msg },
     });
+    console.error(`WhatsApp account #${account.id}: authentication failed: ${msg}`);
   });
 
   client.on('disconnected', async (reason) => {
@@ -131,6 +137,7 @@ async function startSession(account) {
       action: 'WA_DISCONNECTED',
       details: { reason },
     });
+    console.warn(`WhatsApp account #${account.id}: disconnected (${reason}).`);
   });
 
   client.on('message', async (msg) => {
@@ -271,9 +278,16 @@ async function requestPairingCode(accountId, phoneNumber) {
   }
 
   session.pairingCode = null;
-  const pairingCode = await session.client.requestPairingCode(normalizedPhoneNumber);
-  session.pairingCode = pairingCode;
-  return pairingCode;
+  console.info(`WhatsApp account #${accountId}: requesting a phone pairing code.`);
+  try {
+    const pairingCode = await session.client.requestPairingCode(normalizedPhoneNumber);
+    session.pairingCode = pairingCode;
+    console.info(`WhatsApp account #${accountId}: phone pairing code request succeeded (value omitted).`);
+    return pairingCode;
+  } catch (error) {
+    console.error(`WhatsApp account #${accountId}: phone pairing code request failed:`, error.message);
+    throw error;
+  }
 }
 
 function requireConnectedClient(accountId) {

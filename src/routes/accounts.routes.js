@@ -178,10 +178,12 @@ router.post('/:id/pairing-code', async (req, res) => {
     }
 
     const account = rows[0];
+    console.info(`Pairing code request received for WhatsApp account #${accountId}.`);
     if (!(await getSessionState(accountId))) {
       await startSession(account);
     }
     const pairingCode = await requestPairingCode(accountId, req.body?.phone_number);
+    console.info(`Pairing code request completed for WhatsApp account #${accountId}.`);
     return res.json({ pairingCode });
   } catch (err) {
     console.error('Request pairing code error:', err);
