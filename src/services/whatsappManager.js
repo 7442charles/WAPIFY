@@ -57,6 +57,7 @@ async function startSession(account) {
   const sessionState = {
     client,
     qrDataUrl: null,
+    pairingCode: null,
     status: account.status || 'disconnected',
     sessionId: account.session_id,
     userId: account.user_id,
@@ -67,6 +68,7 @@ async function startSession(account) {
     try {
       const qrDataUrl = await QRCode.toDataURL(qr);
       sessionState.qrDataUrl = qrDataUrl;
+      sessionState.pairingCode = null;
       sessionState.status = 'qr_ready';
       await updateAccountStatus(account.id, { status: 'qr_ready' });
     } catch (err) {
@@ -74,8 +76,13 @@ async function startSession(account) {
     }
   });
 
+  client.on('code', (code) => {
+    sessionState.pairingCode = code;
+  });
+
   client.on('authenticated', async () => {
     sessionState.qrDataUrl = null;
+    sessionState.pairingCode = null;
     sessionState.status = 'authenticated';
     await updateAccountStatus(account.id, { status: 'authenticated' });
   });
@@ -83,6 +90,7 @@ async function startSession(account) {
   client.on('ready', async () => {
     const phoneNumber = client.info?.wid?.user || null;
     sessionState.qrDataUrl = null;
+    sessionState.pairingCode = null;
     sessionState.status = 'connected';
     await updateAccountStatus(account.id, {
       status: 'connected',
@@ -100,6 +108,7 @@ async function startSession(account) {
 
   client.on('auth_failure', async (msg) => {
     sessionState.qrDataUrl = null;
+    sessionState.pairingCode = null;
     sessionState.status = 'failed';
     await updateAccountStatus(account.id, { status: 'failed' });
     await logActivity({
@@ -112,6 +121,7 @@ async function startSession(account) {
 
   client.on('disconnected', async (reason) => {
     sessionState.qrDataUrl = null;
+    sessionState.pairingCode = null;
     sessionState.status = 'disconnected';
     activeSessions.delete(account.id);
     await updateAccountStatus(account.id, { status: 'disconnected' });
@@ -230,6 +240,40 @@ async function startSession(account) {
 
 function getSessionState(accountId) {
   return activeSessions.get(accountId) || null;
+}
+
+async function requestPairingCode(accountId, phoneNumber) {
+  const session = activeSessions.get(accountId);
+  if (!session?.client) {
+    const error = new Error('WhatsApp session is not ready. Wait for the QR code, then try again.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  if (session.status !== 'qr_ready' || !session.qrDataUrl) {
+    const error = new Error('WhatsApp session is not ready for pairing. Wait for the QR code, then try again.');
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const formattedPhoneNumber = String(phoneNumber || '').trim();
+  if (!/^\+?[\d\s().-]+$/.test(formattedPhoneNumber)) {
+    const error = new Error('Enter a valid phone number in international format, including the country code.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const normalizedPhoneNumber = formattedPhoneNumber.replace(/\D/g, '');
+  if (!/^[1-9]\d{7,14}$/.test(normalizedPhoneNumber)) {
+    const error = new Error('Enter a valid phone number in international format, including the country code.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  session.pairingCode = null;
+  const pairingCode = await session.client.requestPairingCode(normalizedPhoneNumber);
+  session.pairingCode = pairingCode;
+  return pairingCode;
 }
 
 function requireConnectedClient(accountId) {
@@ -399,6 +443,7 @@ async function shutdownSessions() {
 module.exports = {
   startSession,
   getSessionState,
+  requestPairingCode,
   sendWhatsAppMessage,
   sendWhatsAppMedia,
   checkWhatsAppNumber,

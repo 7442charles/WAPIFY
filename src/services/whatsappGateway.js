@@ -54,6 +54,9 @@ async function startSession(account) {
   return result.session;
 }
 
+const requestPairingCode = (accountId, phoneNumber) =>
+  invoke(accountId, 'requestPairingCode', [phoneNumber]);
+
 async function getSessionState(accountId) {
   if (!useRemoteWorkers()) return localManager().getSessionState(accountId);
   const result = await callWorker(accountId, 'state');
@@ -109,6 +112,7 @@ module.exports = {
   getSessionState,
   listGroups,
   revokeGroupInviteCode,
+  requestPairingCode,
   sendWhatsAppMedia,
   sendWhatsAppMessage,
   startSession,

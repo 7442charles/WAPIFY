@@ -2,6 +2,13 @@
   const state = {
     playgroundMode: 'text',
     qrPollTimer: null,
+    qrAccountId: null,
+    qrStatus: null,
+    qrPairingAvailable: false,
+    qrAuthenticated: false,
+    qrAuthenticatedDeadline: null,
+    keepQrPollingAfterClose: false,
+    qrSuccessNotified: false,
   };
 
   const el = {
@@ -30,6 +37,16 @@
     qrDialog: document.getElementById('qr-dialog'),
     qrDialogStatus: document.getElementById('qr-dialog-status'),
     qrImage: document.getElementById('qr-image'),
+    qrInstructions: document.getElementById('qr-instructions'),
+    qrMethodButton: document.getElementById('qr-method-button'),
+    phoneMethodButton: document.getElementById('phone-method-button'),
+    qrMethodPanel: document.getElementById('qr-method-panel'),
+    phoneMethodPanel: document.getElementById('phone-method-panel'),
+    pairingCodeForm: document.getElementById('pairing-code-form'),
+    pairingPhoneNumber: document.getElementById('pairing-phone-number'),
+    requestPairingCodeButton: document.getElementById('request-pairing-code-button'),
+    pairingCodeResult: document.getElementById('pairing-code-result'),
+    pairingCode: document.getElementById('pairing-code'),
   };
 
   function showStatus(msg, type = 'success') {
@@ -37,7 +54,9 @@
     el.status.className = `p-4 rounded-xl text-sm font-medium ${
       type === 'error'
         ? 'bg-red-50 text-red-800 border border-red-200'
-        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+        : type === 'info'
+          ? 'bg-sky-50 text-sky-800 border border-sky-200'
+          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
     }`;
     el.status.classList.remove('hidden');
   }
@@ -96,13 +115,18 @@
       const actions = document.createElement('div');
       actions.className = 'flex flex-wrap gap-2';
 
-      if (acc.status !== 'connected') {
+      if (acc.status !== 'connected' && acc.status !== 'authenticated') {
         const qrBtn = document.createElement('button');
         qrBtn.type = 'button';
         qrBtn.className = 'px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700';
-        qrBtn.textContent = 'Scan QR';
+        qrBtn.textContent = 'Connect';
         qrBtn.addEventListener('click', () => openQrModal(acc.id));
         actions.appendChild(qrBtn);
+      } else if (acc.status === 'authenticated') {
+        const connecting = document.createElement('span');
+        connecting.className = 'px-3 py-1.5 text-xs font-medium text-slate-500';
+        connecting.textContent = 'Finishing connection...';
+        actions.appendChild(connecting);
       }
 
       const useBtn = document.createElement('button');
@@ -207,28 +231,113 @@
     renderAccounts(data.accounts);
   }
 
+  function setConnectionMethod(method) {
+    const useQr = method === 'qr';
+    el.qrMethodPanel.classList.toggle('hidden', !useQr);
+    el.phoneMethodPanel.classList.toggle('hidden', useQr);
+    el.qrMethodButton.setAttribute('aria-selected', String(useQr));
+    el.phoneMethodButton.setAttribute('aria-selected', String(!useQr));
+    el.qrMethodButton.className = `rounded-lg px-3 py-2 text-sm font-semibold ${
+      useQr ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'
+    }`;
+    el.phoneMethodButton.className = `rounded-lg px-3 py-2 text-sm font-semibold ${
+      useQr ? 'bg-slate-100 text-slate-700' : 'bg-brand-600 text-white'
+    }`;
+  }
+
   async function openQrModal(accountId) {
+    if (state.qrPollTimer) clearInterval(state.qrPollTimer);
+    state.qrAccountId = accountId;
+    state.qrStatus = null;
+    state.qrPairingAvailable = false;
+    state.qrAuthenticated = false;
+    state.qrAuthenticatedDeadline = null;
+    state.keepQrPollingAfterClose = false;
+    state.qrSuccessNotified = false;
     el.qrDialogStatus.textContent = 'Generating QR code...';
     el.qrImage.classList.add('hidden');
+    el.qrInstructions.textContent = 'Waiting for the QR code...';
+    el.qrInstructions.classList.remove('hidden');
+    el.pairingCodeResult.classList.add('hidden');
+    el.pairingCode.textContent = '';
+    el.requestPairingCodeButton.disabled = true;
+    setConnectionMethod('qr');
     el.qrDialog.showModal();
 
     const poll = async () => {
       try {
         const data = await apiFetch(`/api/accounts/${accountId}/qr`);
+        state.qrStatus = data.status;
+        state.qrPairingAvailable = data.status === 'qr_ready' && Boolean(data.qrDataUrl);
+        el.requestPairingCodeButton.disabled = !state.qrPairingAvailable;
+
         if (data.status === 'connected') {
-          el.qrDialogStatus.textContent = `Connected (+${data.phoneNumber || 'WhatsApp'})!`;
-          el.qrImage.classList.add('hidden');
+          el.qrDialogStatus.textContent = 'WhatsApp connected successfully.';
           clearInterval(state.qrPollTimer);
           state.qrPollTimer = null;
-          await loadAccounts();
+          if (el.qrDialog.open) el.qrDialog.close();
+          const shouldNotify = !state.qrSuccessNotified;
+          state.qrSuccessNotified = true;
+          if (shouldNotify) {
+            const phone = data.phoneNumber ? `+${data.phoneNumber} is connected.` : 'Your WhatsApp number is connected.';
+            if (window.Swal?.fire) {
+              await window.Swal.fire({
+                icon: 'success',
+                title: 'WhatsApp connected!',
+                text: phone,
+              });
+            } else {
+              showStatus(`WhatsApp connected successfully. ${phone}`);
+            }
+          }
+          await loadAccounts().catch((err) => showStatus(err.message, 'error'));
           return;
         }
+
+        if (data.status === 'authenticated') {
+          el.qrDialogStatus.textContent = 'WhatsApp authenticated. Finishing the connection...';
+          if (!state.qrAuthenticated) {
+            state.qrAuthenticated = true;
+            state.qrAuthenticatedDeadline = Date.now() + 120000;
+            showStatus('WhatsApp authenticated. Finishing the connection...', 'info');
+            if (el.qrDialog.open) {
+              state.keepQrPollingAfterClose = true;
+              el.qrDialog.close();
+            }
+            await loadAccounts().catch((err) => showStatus(err.message, 'error'));
+          } else if (Date.now() >= state.qrAuthenticatedDeadline) {
+            clearInterval(state.qrPollTimer);
+            state.qrPollTimer = null;
+            showStatus('WhatsApp is authenticated but still finishing the connection. Refresh status to check again.', 'info');
+          }
+          return;
+        }
+
+        if (data.status === 'failed' || (state.qrAuthenticated && data.status === 'disconnected')) {
+          clearInterval(state.qrPollTimer);
+          state.qrPollTimer = null;
+          if (el.qrDialog.open) el.qrDialog.close();
+          showStatus('WhatsApp could not finish connecting. Try starting the connection again.', 'error');
+          await loadAccounts().catch((err) => showStatus(err.message, 'error'));
+          return;
+        }
+
         if (data.qrDataUrl) {
           el.qrImage.src = data.qrDataUrl;
           el.qrImage.classList.remove('hidden');
-          el.qrDialogStatus.textContent = 'Open WhatsApp > Linked Devices > Link a Device and scan this QR code.';
+          el.qrInstructions.classList.add('hidden');
+          el.qrInstructions.textContent = 'Open WhatsApp > Linked Devices > Link a Device and scan this QR code.';
+          el.qrDialogStatus.textContent = 'WhatsApp is ready to connect.';
         } else {
-          el.qrDialogStatus.textContent = `Status: ${data.status}. Waiting for QR code...`;
+          el.qrImage.classList.add('hidden');
+          el.qrInstructions.classList.remove('hidden');
+          el.qrInstructions.textContent = 'Waiting for the QR code...';
+          el.qrDialogStatus.textContent = `Status: ${data.status}. Preparing the connection...`;
+        }
+
+        if (data.pairingCode) {
+          el.pairingCode.textContent = data.pairingCode;
+          el.pairingCodeResult.classList.remove('hidden');
         }
       } catch (err) {
         el.qrDialogStatus.textContent = err.message;
@@ -240,8 +349,35 @@
     state.qrPollTimer = setInterval(poll, 2500);
   }
 
+  el.qrMethodButton.addEventListener('click', () => setConnectionMethod('qr'));
+  el.phoneMethodButton.addEventListener('click', () => setConnectionMethod('phone'));
+
+  el.pairingCodeForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    el.requestPairingCodeButton.disabled = true;
+    el.qrDialogStatus.textContent = 'Requesting a pairing code...';
+    el.pairingCodeResult.classList.add('hidden');
+    try {
+      const data = await apiFetch(`/api/accounts/${state.qrAccountId}/pairing-code`, {
+        method: 'POST',
+        body: JSON.stringify({ phone_number: el.pairingPhoneNumber.value.trim() }),
+      });
+      el.pairingCode.textContent = data.pairingCode;
+      el.pairingCodeResult.classList.remove('hidden');
+      el.qrDialogStatus.textContent = 'Enter the code in WhatsApp to finish connecting.';
+    } catch (err) {
+      el.qrDialogStatus.textContent = err.message;
+    } finally {
+      el.requestPairingCodeButton.disabled = !state.qrPairingAvailable;
+    }
+  });
+
   el.qrDialog.addEventListener('close', () => {
     el.qrDialog.returnValue = '';
+    if (state.keepQrPollingAfterClose) {
+      state.keepQrPollingAfterClose = false;
+      return;
+    }
     if (state.qrPollTimer) {
       clearInterval(state.qrPollTimer);
       state.qrPollTimer = null;

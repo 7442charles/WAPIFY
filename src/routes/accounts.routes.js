@@ -7,6 +7,7 @@ const { insertAccountWithWorker } = require('../services/whatsappWorkers');
 const {
   startSession,
   getSessionState,
+  requestPairingCode,
   destroySession,
 } = require('../services/whatsappGateway');
 
@@ -155,11 +156,37 @@ router.get('/:id/qr', async (req, res) => {
       status: session?.status || account.status,
       phoneNumber: account.phone_number,
       qrDataUrl: session?.qrDataUrl || null,
+      pairingCode: session?.pairingCode || null,
     });
   } catch (err) {
     console.error('Get QR error:', err);
     return res.status(err.statusCode || 500).json({
       error: err.statusCode === 503 ? err.message : 'Failed to retrieve QR code',
+    });
+  }
+});
+
+router.post('/:id/pairing-code', async (req, res) => {
+  try {
+    const accountId = Number(req.params.id);
+    const [rows] = await pool.query(
+      'SELECT * FROM whatsapp_accounts WHERE id = ? AND user_id = ? LIMIT 1',
+      [accountId, req.user.id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'WhatsApp account not found' });
+    }
+
+    const account = rows[0];
+    if (!(await getSessionState(accountId))) {
+      await startSession(account);
+    }
+    const pairingCode = await requestPairingCode(accountId, req.body?.phone_number);
+    return res.json({ pairingCode });
+  } catch (err) {
+    console.error('Request pairing code error:', err);
+    return res.status(err.statusCode || 500).json({
+      error: err.statusCode ? err.message : 'Failed to request WhatsApp pairing code',
     });
   }
 });

@@ -56,6 +56,7 @@ function serializeSession(session) {
     sessionId: session.sessionId,
     userId: session.userId,
     qrDataUrl: session.qrDataUrl,
+    pairingCode: session.pairingCode,
   };
 }
 
@@ -110,6 +111,7 @@ const allowedActions = new Set([
   'updateGroupSettings',
   'getGroupInviteCode',
   'revokeGroupInviteCode',
+  'requestPairingCode',
 ]);
 
 app.post('/internal/accounts/:id/actions/:action', async (req, res) => {

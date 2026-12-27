@@ -15,11 +15,14 @@ const { initDatabase } = require('../src/db/init');
 const { registerWorker } = require('../src/services/whatsappWorkers');
 const { app: workerApp } = require('../src/services/whatsappWorkerServer');
 const gateway = require('../src/services/whatsappGateway');
+const manager = require('../src/services/whatsappManager');
 
 test('API gateway reaches the assigned worker and rejects unauthenticated calls', async (t) => {
   let server;
   let userId;
+  const originalRequestPairingCode = manager.requestPairingCode;
   t.after(async () => {
+    manager.requestPairingCode = originalRequestPairingCode;
     if (server?.listening) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -61,4 +64,14 @@ test('API gateway reaches the assigned worker and rejects unauthenticated calls'
     { method: 'POST' }
   );
   assert.equal(response.status, 401);
+
+  manager.requestPairingCode = async (accountId, phoneNumber) => {
+    assert.equal(accountId, accountResult.insertId);
+    assert.equal(phoneNumber, '254712345678');
+    return 'PAIR-CODE';
+  };
+  assert.equal(
+    await gateway.requestPairingCode(accountResult.insertId, '254712345678'),
+    'PAIR-CODE'
+  );
 });
