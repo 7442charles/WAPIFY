@@ -6,6 +6,10 @@ const vm = require('node:vm');
 process.env.NODE_ENV = 'test';
 process.env.DB_CLIENT = 'mysql';
 process.env.JWT_SECRET = 'plan-subscription-test-secret-0123456789abcdef';
+process.env.PAYSTACK_MODE = 'test';
+process.env.PAYSTACK_CURRENCY = 'KES';
+process.env.PAYSTACK_PUBLIC_KEY = 'pk_test_plan_subscription';
+process.env.PAYSTACK_SECRET_KEY = 'sk_test_plan_subscription';
 process.env.SUPER_ADMIN_EMAIL = '';
 process.env.SUPER_ADMIN_PASSWORD = '';
 
@@ -22,10 +26,14 @@ test('direct paid plan changes cannot bypass Paystack and admin annual assignmen
   let clientId;
   let adminId;
   let server;
+  let databaseReady = false;
 
   t.after(async () => {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
+    }
+    if (databaseReady) {
+      await pool.query("UPDATE plans SET is_public = 0 WHERE slug = 'test'");
     }
     if (clientId) await pool.query('DELETE FROM users WHERE id = ?', [clientId]);
     if (adminId) await pool.query('DELETE FROM users WHERE id = ?', [adminId]);
@@ -33,6 +41,7 @@ test('direct paid plan changes cannot bypass Paystack and admin annual assignmen
   });
 
   await initDatabase();
+  databaseReady = true;
   const [clientResult] = await pool.query(
     'INSERT INTO users (email, password_hash) VALUES (?, ?)',
     [clientEmail, 'test-hash']
@@ -54,12 +63,14 @@ test('direct paid plan changes cannot bypass Paystack and admin annual assignmen
   assert.equal(basicPlan.annual_price_ksh, 4800);
   assert.equal(basicPlan.annual_discount_percent, 20);
   assert.equal(basicPlan.annual_term_months, 12);
+  assert.equal(plansBody.plans.some((plan) => plan.slug === 'test'), false);
 
   const pricingPage = await fetch(`${origin}/pricing`);
   const pricingHtml = await pricingPage.text();
   assert.equal(pricingPage.status, 200);
   assert.match(pricingHtml, /data-billing-cycle="annual"/);
   assert.match(pricingHtml, /Ksh 4,800/);
+  assert.doesNotMatch(pricingHtml, /data-plan-slug="test"/);
   assert.doesNotMatch(pricingHtml, /href="\/admin\/login"/);
   const inlineScripts = [...pricingHtml.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
   assert.ok(inlineScripts.length > 0);
@@ -140,6 +151,8 @@ test('direct paid plan changes cannot bypass Paystack and admin annual assignmen
   assert.equal(adminPage.status, 200);
   assert.match(adminHtml, /admin-plans-grid/);
   assert.match(adminHtml, /Paid checkouts are confirmed through Paystack/);
+  assert.match(adminHtml, /admin-payments-body/);
+  assert.match(adminHtml, /admin-payment-users-body/);
 
   const [[subscription]] = await pool.query(
     `SELECT u.billing_cycle, p.slug AS plan_slug,
@@ -152,4 +165,95 @@ test('direct paid plan changes cannot bypass Paystack and admin annual assignmen
   assert.equal(subscription.plan_slug, 'standard');
   assert.equal(subscription.billing_cycle, 'annual');
   assert.ok(subscription.remaining_days >= 364 && subscription.remaining_days <= 366);
+
+  const hiddenTestCheckout = await fetch(`${origin}/api/paystack/initialize`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${clientToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ slug: 'test', billing_cycle: 'monthly' }),
+  });
+  assert.equal(hiddenTestCheckout.status, 404);
+
+  const adminPlansResponse = await fetch(`${origin}/api/admin/plans`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+  });
+  const adminPlans = await adminPlansResponse.json();
+  assert.equal(adminPlansResponse.status, 200);
+  const testPlan = adminPlans.plans.find((plan) => plan.slug === 'test');
+  assert.equal(testPlan.price_ksh, 5);
+  assert.equal(testPlan.is_public, 0);
+  assert.equal(testPlan.supports_annual, 0);
+
+  const enableTestPlanResponse = await fetch(`${origin}/api/admin/plans/test/visibility`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ is_public: true }),
+  });
+  assert.equal(enableTestPlanResponse.status, 200);
+
+  const publicTestPlansResponse = await fetch(`${origin}/api/plans`);
+  const publicTestPlans = await publicTestPlansResponse.json();
+  assert.ok(publicTestPlans.plans.some((plan) => plan.slug === 'test'));
+  const publicTestPricing = await fetch(`${origin}/pricing`);
+  assert.match(await publicTestPricing.text(), /data-plan-slug="test"/);
+
+  const testAnnualCheckout = await fetch(`${origin}/api/paystack/initialize`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${clientToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ slug: 'test', billing_cycle: 'annual' }),
+  });
+  assert.equal(testAnnualCheckout.status, 400);
+
+  const testMonthlyCheckout = await fetch(`${origin}/api/paystack/initialize`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${clientToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ slug: 'test', billing_cycle: 'monthly' }),
+  });
+  const testMonthlyBody = await testMonthlyCheckout.json();
+  assert.equal(testMonthlyCheckout.status, 201);
+  assert.equal(testMonthlyBody.amount, 500);
+
+  const adminTestPlanAssignment = await fetch(`${origin}/api/admin/users/${clientId}/plan`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ plan_slug: 'test', billing_cycle: 'monthly' }),
+  });
+  assert.equal(adminTestPlanAssignment.status, 200);
+
+  const adminAnnualTestPlanAssignment = await fetch(`${origin}/api/admin/users/${clientId}/plan`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ plan_slug: 'test', billing_cycle: 'annual' }),
+  });
+  assert.equal(adminAnnualTestPlanAssignment.status, 400);
+
+  const disableTestPlanResponse = await fetch(`${origin}/api/admin/plans/test/visibility`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ is_public: false }),
+  });
+  assert.equal(disableTestPlanResponse.status, 200);
+  const hiddenTestPlansResponse = await fetch(`${origin}/api/plans`);
+  const hiddenTestPlans = await hiddenTestPlansResponse.json();
+  assert.equal(hiddenTestPlans.plans.some((plan) => plan.slug === 'test'), false);
 });

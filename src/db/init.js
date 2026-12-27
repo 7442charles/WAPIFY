@@ -12,6 +12,8 @@ const DEFAULT_PLANS = [
     billing_days: 3,
     max_accounts: 1,
     is_recommended: 0,
+    is_public: 1,
+    supports_annual: 0,
     features: [
       '1 WhatsApp instance',
       '3-day full API access',
@@ -26,6 +28,8 @@ const DEFAULT_PLANS = [
     billing_days: 30,
     max_accounts: 1,
     is_recommended: 0,
+    is_public: 1,
+    supports_annual: 1,
     features: [
       '1 WhatsApp instance',
       'Valid for 30 days',
@@ -40,6 +44,8 @@ const DEFAULT_PLANS = [
     billing_days: 30,
     max_accounts: 3,
     is_recommended: 1,
+    is_public: 1,
+    supports_annual: 1,
     features: [
       '3 WhatsApp instances',
       'Valid for 30 days',
@@ -54,11 +60,28 @@ const DEFAULT_PLANS = [
     billing_days: 30,
     max_accounts: 5,
     is_recommended: 0,
+    is_public: 1,
+    supports_annual: 1,
     features: [
       '5 WhatsApp instances',
       'Valid for 30 days',
       'Unlimited messages (rate-limit protected)',
       'Group management, Webhooks & Priority support',
+    ],
+  },
+  {
+    slug: 'test',
+    name: 'Test Package',
+    price_ksh: 5,
+    billing_days: 30,
+    max_accounts: 1,
+    is_recommended: 0,
+    is_public: 0,
+    supports_annual: 0,
+    features: [
+      '1 WhatsApp instance',
+      'Valid for 30 days',
+      'Admin-controlled public availability',
     ],
   },
 ];
@@ -88,14 +111,16 @@ async function ensureIndex(table, indexName, definition) {
 async function seedDefaultPlans() {
   for (const plan of DEFAULT_PLANS) {
     await pool.query(
-      `INSERT INTO plans (slug, name, price_ksh, billing_days, max_accounts, is_recommended, features)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO plans
+         (slug, name, price_ksh, billing_days, max_accounts, is_recommended, is_public, supports_annual, features)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          name = VALUES(name),
          price_ksh = VALUES(price_ksh),
          billing_days = VALUES(billing_days),
          max_accounts = VALUES(max_accounts),
          is_recommended = VALUES(is_recommended),
+         supports_annual = VALUES(supports_annual),
          features = VALUES(features)`,
       [
         plan.slug,
@@ -104,6 +129,8 @@ async function seedDefaultPlans() {
         plan.billing_days,
         plan.max_accounts,
         plan.is_recommended,
+        plan.is_public,
+        plan.supports_annual,
         JSON.stringify(plan.features),
       ]
     );
@@ -162,6 +189,8 @@ async function initDatabase() {
   await ensureColumn('whatsapp_accounts', 'webhook_url', 'VARCHAR(512) NULL AFTER api_key');
   await ensureColumn('whatsapp_accounts', 'worker_id', 'VARCHAR(64) NULL AFTER webhook_url');
   await ensureIndex('whatsapp_accounts', 'idx_wa_worker_id', 'worker_id');
+  await ensureColumn('plans', 'is_public', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER is_recommended');
+  await ensureColumn('plans', 'supports_annual', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER is_public');
   await ensureColumn('users', 'account_type', "ENUM('individual', 'business') NOT NULL DEFAULT 'individual' AFTER role");
   await ensureColumn('users', 'company_name', 'VARCHAR(120) NULL AFTER account_type');
   await ensureColumn('users', 'plan_id', 'INT NULL AFTER company_name');

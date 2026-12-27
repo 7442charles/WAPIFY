@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS plans (
   billing_days INT NOT NULL DEFAULT 30,
   max_accounts INT NOT NULL DEFAULT 1,
   is_recommended TINYINT(1) NOT NULL DEFAULT 0,
+  is_public TINYINT(1) NOT NULL DEFAULT 1,
+  supports_annual TINYINT(1) NOT NULL DEFAULT 1,
   features JSON NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

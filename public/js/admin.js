@@ -2,6 +2,14 @@
   const state = {
     accounts: [],
     plans: [],
+    payments: [],
+    paymentUsers: [],
+    paymentLimit: 25,
+    paymentOffset: 0,
+    paymentUserLimit: 25,
+    paymentUserOffset: 0,
+    paymentTotal: 0,
+    paymentUserTotal: 0,
   };
 
   const el = {
@@ -12,10 +20,22 @@
     kpiConnected: document.getElementById('kpi-connected'),
     kpiSent: document.getElementById('kpi-sent'),
     kpiFailed: document.getElementById('kpi-failed'),
+    kpiLifetimePayments: document.getElementById('kpi-payments-lifetime'),
+    kpiMonthlyPayments: document.getElementById('kpi-payments-monthly'),
+    kpiSuccessfulPayments: document.getElementById('kpi-successful-payments'),
+    kpiPendingPayments: document.getElementById('kpi-pending-payments'),
     plansGrid: document.getElementById('admin-plans-grid'),
     usersBody: document.getElementById('admin-users-body'),
     accountsBody: document.getElementById('admin-accounts-body'),
     activityBody: document.getElementById('admin-activity-body'),
+    paymentsBody: document.getElementById('admin-payments-body'),
+    paymentUsersBody: document.getElementById('admin-payment-users-body'),
+    paymentsPage: document.getElementById('admin-payments-page'),
+    paymentUsersPage: document.getElementById('admin-payment-users-page'),
+    paymentsPrev: document.getElementById('admin-payments-prev'),
+    paymentsNext: document.getElementById('admin-payments-next'),
+    paymentUsersPrev: document.getElementById('admin-payment-users-prev'),
+    paymentUsersNext: document.getElementById('admin-payment-users-next'),
   };
 
   function showStatus(msg, type = 'success') {
@@ -37,6 +57,10 @@
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
     return data;
+  }
+
+  function formatKsh(amount) {
+    return `Ksh ${Number(amount || 0).toLocaleString('en-KE', { maximumFractionDigits: 2 })}`;
   }
 
   function statusBadge(status) {
@@ -73,8 +97,29 @@
         ? `Free trial · ${plan.billing_days} days`
         : `Monthly · Ksh ${Number(plan.price_ksh).toLocaleString()}`;
 
-      card.append(title, quota, monthly);
-      if (plan.price_ksh > 0) {
+      const visibility = document.createElement('p');
+      visibility.className = `mt-2 text-xs font-semibold ${Number(plan.is_public) ? 'text-emerald-700' : 'text-amber-700'}`;
+      visibility.textContent = Number(plan.is_public) ? 'Visible on public pricing' : 'Hidden from public pricing';
+
+      const visibilityBtn = document.createElement('button');
+      visibilityBtn.type = 'button';
+      visibilityBtn.className = 'mt-3 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-white';
+      visibilityBtn.textContent = Number(plan.is_public) ? 'Hide from pricing' : 'Show on pricing';
+      visibilityBtn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/admin/plans/${encodeURIComponent(plan.slug)}/visibility`, {
+            method: 'PATCH',
+            body: JSON.stringify({ is_public: !Number(plan.is_public) }),
+          });
+          showStatus(`${plan.name} is now ${Number(plan.is_public) ? 'hidden from' : 'visible on'} public pricing.`);
+          await loadAll();
+        } catch (err) {
+          showStatus(err.message, 'error');
+        }
+      });
+
+      card.append(title, quota, monthly, visibility);
+      if (plan.price_ksh > 0 && Number(plan.supports_annual)) {
         const annual = document.createElement('p');
         annual.className = 'mt-1 text-sm font-semibold text-emerald-700';
         annual.textContent = `Annual · Ksh ${Number(plan.annual_price_ksh).toLocaleString()} / 12 months`;
@@ -84,8 +129,95 @@
         savings.textContent = `20% off · Ksh ${Number(plan.annual_monthly_price_ksh).toLocaleString('en-KE', { maximumFractionDigits: 2 })}/month equivalent · 12-month minimum`;
         card.append(annual, savings);
       }
+      card.appendChild(visibilityBtn);
       el.plansGrid.appendChild(card);
     }
+  }
+
+  function renderPayments() {
+    el.paymentsBody.replaceChildren();
+    if (state.payments.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 8;
+      td.className = 'py-6 text-center text-sm text-slate-500';
+      td.textContent = 'No payments found.';
+      tr.appendChild(td);
+      el.paymentsBody.appendChild(tr);
+    }
+
+    for (const payment of state.payments) {
+      const tr = document.createElement('tr');
+      const values = [
+        payment.paid_at || payment.created_at
+          ? new Date(payment.paid_at || payment.created_at).toLocaleString()
+          : '-',
+        payment.user_email,
+        payment.plan_name,
+        payment.billing_cycle,
+        `${payment.currency} ${Number(payment.amount_ksh).toLocaleString('en-KE', { maximumFractionDigits: 2 })}`,
+        payment.status,
+        payment.reference,
+        formatKsh(payment.user_lifetime_paid_ksh),
+      ];
+      for (const [index, value] of values.entries()) {
+        const td = document.createElement('td');
+        td.className = `py-3 pr-4 text-xs ${index === 6 ? 'font-mono' : ''}`;
+        td.textContent = value || '-';
+        if (index === 5) {
+          td.className += payment.status === 'successful'
+            ? ' font-semibold text-emerald-700'
+            : payment.status === 'pending'
+              ? ' font-semibold text-amber-700'
+              : ' font-semibold text-red-700';
+        }
+        tr.appendChild(td);
+      }
+      el.paymentsBody.appendChild(tr);
+    }
+
+    const first = state.paymentTotal === 0 ? 0 : state.paymentOffset + 1;
+    const last = Math.min(state.paymentOffset + state.paymentLimit, state.paymentTotal);
+    el.paymentsPage.textContent = `Showing ${first}–${last} of ${state.paymentTotal} payments`;
+    el.paymentsPrev.disabled = state.paymentOffset === 0;
+    el.paymentsNext.disabled = state.paymentOffset + state.paymentLimit >= state.paymentTotal;
+  }
+
+  function renderPaymentUsers() {
+    el.paymentUsersBody.replaceChildren();
+    if (state.paymentUsers.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.className = 'py-6 text-center text-sm text-slate-500';
+      td.textContent = 'No users with payment activity.';
+      tr.appendChild(td);
+      el.paymentUsersBody.appendChild(tr);
+    }
+
+    for (const user of state.paymentUsers) {
+      const tr = document.createElement('tr');
+      const values = [
+        user.user_email,
+        Number(user.successful_payments).toLocaleString(),
+        formatKsh(user.lifetime_paid_ksh),
+        formatKsh(user.monthly_paid_ksh),
+        user.last_paid_at ? new Date(user.last_paid_at).toLocaleString() : '-',
+      ];
+      for (const value of values) {
+        const td = document.createElement('td');
+        td.className = 'py-3 pr-4 text-xs';
+        td.textContent = value || '-';
+        tr.appendChild(td);
+      }
+      el.paymentUsersBody.appendChild(tr);
+    }
+
+    const first = state.paymentUserTotal === 0 ? 0 : state.paymentUserOffset + 1;
+    const last = Math.min(state.paymentUserOffset + state.paymentUserLimit, state.paymentUserTotal);
+    el.paymentUsersPage.textContent = `Showing ${first}–${last} of ${state.paymentUserTotal} users`;
+    el.paymentUsersPrev.disabled = state.paymentUserOffset === 0;
+    el.paymentUsersNext.disabled = state.paymentUserOffset + state.paymentUserLimit >= state.paymentUserTotal;
   }
 
   function renderInstances() {
@@ -179,20 +311,32 @@
   }
 
   async function loadAll() {
-    const [overview, usersData, accountsData, plansData] = await Promise.all([
+    const [overview, usersData, accountsData, plansData, paymentsData, paymentUsersData] = await Promise.all([
       apiFetch('/api/admin/overview'),
       apiFetch('/api/admin/users'),
       apiFetch('/api/admin/accounts'),
-      apiFetch('/api/plans'),
+      apiFetch('/api/admin/plans'),
+      apiFetch(`/api/admin/payments?limit=${state.paymentLimit}&offset=${state.paymentOffset}`),
+      apiFetch(`/api/admin/payments/users?limit=${state.paymentUserLimit}&offset=${state.paymentUserOffset}`),
     ]);
 
     el.kpiUsers.textContent = String(overview.stats.totalUsers);
     el.kpiConnected.textContent = String(overview.stats.connectedAccounts);
     el.kpiSent.textContent = String(overview.stats.sentMessages);
     el.kpiFailed.textContent = String(overview.stats.failedMessages);
+    el.kpiLifetimePayments.textContent = formatKsh(overview.stats.lifetimePaymentsKsh);
+    el.kpiMonthlyPayments.textContent = formatKsh(overview.stats.monthlyPaymentsKsh);
+    el.kpiSuccessfulPayments.textContent = `${Number(overview.stats.successfulPayments).toLocaleString()} successful payments`;
+    el.kpiPendingPayments.textContent = `${Number(overview.stats.pendingPayments).toLocaleString()} pending payments`;
 
     state.plans = plansData.plans || [];
     renderPlanPricing();
+    state.payments = paymentsData.payments || [];
+    state.paymentTotal = Number(paymentsData.total || 0);
+    renderPayments();
+    state.paymentUsers = paymentUsersData.users || [];
+    state.paymentUserTotal = Number(paymentUsersData.total || 0);
+    renderPaymentUsers();
 
     // Render users + plan assignment
     el.usersBody.replaceChildren();
@@ -227,9 +371,10 @@
         for (const plan of state.plans) {
           const opt = document.createElement('option');
           opt.value = plan.slug;
+          const audience = Number(plan.is_public) ? '' : ' · admin only';
           opt.textContent = plan.price_ksh === 0
-            ? `${plan.name} · free`
-            : `${plan.name} · Ksh ${Number(plan.price_ksh).toLocaleString()}/month`;
+            ? `${plan.name} · free${audience}`
+            : `${plan.name} · Ksh ${Number(plan.price_ksh).toLocaleString()}/month${audience}`;
           opt.selected = u.plan_slug === plan.slug;
           sel.appendChild(opt);
         }
@@ -242,9 +387,12 @@
           cycle.appendChild(option);
         }
         cycle.value = u.billing_cycle || 'monthly';
-        cycle.disabled = sel.value === 'trial';
+        const selectedPlan = state.plans.find((plan) => plan.slug === sel.value);
+        cycle.disabled = !selectedPlan || !Number(selectedPlan.supports_annual);
+        if (cycle.disabled) cycle.value = 'monthly';
         sel.addEventListener('change', () => {
-          cycle.disabled = sel.value === 'trial';
+          const selected = state.plans.find((plan) => plan.slug === sel.value);
+          cycle.disabled = !selected || !Number(selected.supports_annual);
           if (cycle.disabled) cycle.value = 'monthly';
         });
         const btn = document.createElement('button');
@@ -308,6 +456,22 @@
   if (el.instanceSearch) {
     el.instanceSearch.addEventListener('input', renderInstances);
   }
+  el.paymentsPrev.addEventListener('click', () => {
+    state.paymentOffset = Math.max(0, state.paymentOffset - state.paymentLimit);
+    loadAll().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.paymentsNext.addEventListener('click', () => {
+    state.paymentOffset += state.paymentLimit;
+    loadAll().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.paymentUsersPrev.addEventListener('click', () => {
+    state.paymentUserOffset = Math.max(0, state.paymentUserOffset - state.paymentUserLimit);
+    loadAll().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.paymentUsersNext.addEventListener('click', () => {
+    state.paymentUserOffset += state.paymentUserLimit;
+    loadAll().catch((e) => showStatus(e.message, 'error'));
+  });
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
   loadAll().catch((e) => showStatus(e.message, 'error'));
 })();

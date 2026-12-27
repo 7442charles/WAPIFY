@@ -14,7 +14,9 @@ function normalizePlan(plan) {
 router.get('/', async (req, res) => {
   try {
     const [plans] = await pool.query(
-      'SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended, features FROM plans ORDER BY price_ksh ASC, id ASC'
+      `SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended,
+              is_public, supports_annual, features
+       FROM plans WHERE is_public = 1 ORDER BY price_ksh ASC, id ASC`
     );
     return res.json({ plans: plans.map(normalizePlan) });
   } catch (err) {
@@ -37,6 +39,9 @@ router.post('/subscribe', authenticateJWT, async (req, res) => {
     }
 
     const plan = rows[0];
+    if (!Number(plan.is_public)) {
+      return res.status(404).json({ error: 'Plan not found' });
+    }
     if (Number(plan.price_ksh) > 0) {
       return res.status(503).json({
         error: 'Paid plan purchases must be completed through Paystack checkout.',

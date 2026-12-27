@@ -5,6 +5,7 @@ const { authenticateJWT, requireSuperAdmin } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
 const { destroySession } = require('../services/whatsappGateway');
 const { parseJsonIfString } = require('../utils/json');
+const { withPlanPricing } = require('../utils/planPricing');
 
 const router = express.Router();
 
@@ -31,6 +32,18 @@ router.get('/overview', async (req, res) => {
          SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failedMessages
        FROM message_logs`
     );
+    const [[paymentStats]] = await pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'successful' THEN amount_subunits ELSE 0 END), 0) AS lifetimePaidSubunits,
+         COALESCE(SUM(CASE
+           WHEN status = 'successful'
+             AND paid_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+             AND paid_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+           THEN amount_subunits ELSE 0 END), 0) AS monthlyPaidSubunits,
+         COALESCE(SUM(CASE WHEN status = 'successful' THEN 1 ELSE 0 END), 0) AS successfulPayments,
+         COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pendingPayments
+       FROM plan_payments`
+    );
     const [recentActivity] = await pool.query(
       `SELECT al.id, al.action, al.details, al.ip_address, al.created_at,
               u.email AS user_email, wa.label AS account_label, wa.phone_number
@@ -49,6 +62,10 @@ router.get('/overview', async (req, res) => {
         totalMessages: Number(messageStats.totalMessages || 0),
         sentMessages: Number(messageStats.sentMessages || 0),
         failedMessages: Number(messageStats.failedMessages || 0),
+        lifetimePaymentsKsh: Number(paymentStats.lifetimePaidSubunits || 0) / 100,
+        monthlyPaymentsKsh: Number(paymentStats.monthlyPaidSubunits || 0) / 100,
+        successfulPayments: Number(paymentStats.successfulPayments || 0),
+        pendingPayments: Number(paymentStats.pendingPayments || 0),
       },
       recentActivity: recentActivity.map((row) => ({
         ...row,
@@ -58,6 +75,58 @@ router.get('/overview', async (req, res) => {
   } catch (err) {
     console.error('Admin overview error:', err);
     return res.status(500).json({ error: 'Failed to load platform overview' });
+  }
+});
+
+router.get('/plans', async (req, res) => {
+  try {
+    const [plans] = await pool.query(
+      `SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended,
+              is_public, supports_annual, features
+       FROM plans ORDER BY price_ksh ASC, id ASC`
+    );
+    return res.json({
+      plans: plans.map((plan) => withPlanPricing({
+        ...plan,
+        features: parseJsonIfString(plan.features),
+      })),
+    });
+  } catch (err) {
+    console.error('Admin plans error:', err);
+    return res.status(500).json({ error: 'Failed to load plans' });
+  }
+});
+
+router.patch('/plans/:slug/visibility', async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    const isPublic = req.body?.is_public;
+    if (typeof isPublic !== 'boolean') {
+      return res.status(400).json({ error: 'is_public must be a boolean.' });
+    }
+
+    const [plans] = await pool.query(
+      'SELECT id, slug, name FROM plans WHERE slug = ? LIMIT 1',
+      [slug]
+    );
+    if (plans.length === 0) {
+      return res.status(404).json({ error: 'Plan not found' });
+    }
+
+    await pool.query('UPDATE plans SET is_public = ? WHERE id = ?', [
+      isPublic ? 1 : 0,
+      plans[0].id,
+    ]);
+    await logActivity({
+      userId: req.user.id,
+      action: 'ADMIN_PLAN_VISIBILITY_CHANGED',
+      details: { planSlug: plans[0].slug, isPublic },
+      ipAddress: req.ip,
+    });
+    return res.json({ ok: true, plan: plans[0].slug, is_public: isPublic });
+  } catch (err) {
+    console.error('Admin plan visibility error:', err);
+    return res.status(500).json({ error: 'Failed to update plan visibility' });
   }
 });
 
@@ -102,6 +171,9 @@ router.patch('/users/:id/plan', async (req, res) => {
       return res.status(404).json({ error: 'Plan not found' });
     }
     const plan = planRows[0];
+    if (plan.slug !== 'trial' && requestedCycle === 'annual' && !Number(plan.supports_annual)) {
+      return res.status(400).json({ error: 'This plan is available with monthly billing only.' });
+    }
     const billingCycle = plan.slug === 'trial' ? 'monthly' : requestedCycle;
     const expiryExpression = billingCycle === 'annual'
       ? 'DATE_ADD(NOW(), INTERVAL 12 MONTH)'
@@ -270,6 +342,89 @@ router.get('/activity', async (req, res) => {
   } catch (err) {
     console.error('Admin activity error:', err);
     return res.status(500).json({ error: 'Failed to load activity logs' });
+  }
+});
+
+router.get('/payments', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const [[count]] = await pool.query('SELECT COUNT(*) AS total FROM plan_payments');
+    const [payments] = await pool.query(
+      `SELECT pp.id, pp.user_id, u.email AS user_email, pp.reference,
+              p.name AS plan_name, pp.billing_cycle, pp.amount_subunits,
+              pp.currency, pp.status, pp.paystack_transaction_id,
+              pp.created_at, pp.paid_at,
+              COALESCE(user_totals.lifetime_paid_subunits, 0) AS user_lifetime_paid_subunits
+       FROM plan_payments pp
+       JOIN users u ON u.id = pp.user_id
+       JOIN plans p ON p.id = pp.plan_id
+       LEFT JOIN (
+         SELECT user_id,
+                SUM(CASE WHEN status = 'successful' THEN amount_subunits ELSE 0 END) AS lifetime_paid_subunits
+         FROM plan_payments
+         GROUP BY user_id
+       ) user_totals ON user_totals.user_id = pp.user_id
+       ORDER BY COALESCE(pp.paid_at, pp.created_at) DESC, pp.id DESC
+       LIMIT ? OFFSET ?`,
+      [limit, offset]
+    );
+
+    return res.json({
+      payments: payments.map((payment) => ({
+        ...payment,
+        amount_ksh: Number(payment.amount_subunits) / 100,
+        user_lifetime_paid_ksh: Number(payment.user_lifetime_paid_subunits) / 100,
+      })),
+      total: Number(count.total),
+      limit,
+      offset,
+    });
+  } catch (err) {
+    console.error('Admin payments error:', err);
+    return res.status(500).json({ error: 'Failed to load payment history' });
+  }
+});
+
+router.get('/payments/users', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 25, 1), 100);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const [[count]] = await pool.query(
+      'SELECT COUNT(DISTINCT user_id) AS total FROM plan_payments'
+    );
+    const [users] = await pool.query(
+      `SELECT u.id AS user_id, u.email AS user_email,
+              COUNT(CASE WHEN pp.status = 'successful' THEN 1 END) AS successful_payments,
+              COALESCE(SUM(CASE WHEN pp.status = 'successful' THEN pp.amount_subunits ELSE 0 END), 0) AS lifetime_paid_subunits,
+              COALESCE(SUM(CASE
+                WHEN pp.status = 'successful'
+                  AND pp.paid_at >= DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+                  AND pp.paid_at < DATE_ADD(DATE_FORMAT(CURRENT_DATE, '%Y-%m-01'), INTERVAL 1 MONTH)
+                THEN pp.amount_subunits ELSE 0 END), 0) AS monthly_paid_subunits,
+              MAX(CASE WHEN pp.status = 'successful' THEN pp.paid_at END) AS last_paid_at
+       FROM plan_payments pp
+       JOIN users u ON u.id = pp.user_id
+       GROUP BY u.id
+       ORDER BY lifetime_paid_subunits DESC, u.email ASC
+       LIMIT ? OFFSET ?`,
+      [limit, offset]
+    );
+
+    return res.json({
+      users: users.map((user) => ({
+        ...user,
+        successful_payments: Number(user.successful_payments),
+        lifetime_paid_ksh: Number(user.lifetime_paid_subunits) / 100,
+        monthly_paid_ksh: Number(user.monthly_paid_subunits) / 100,
+      })),
+      total: Number(count.total),
+      limit,
+      offset,
+    });
+  } catch (err) {
+    console.error('Admin payment users error:', err);
+    return res.status(500).json({ error: 'Failed to load payment totals by user' });
   }
 });
 

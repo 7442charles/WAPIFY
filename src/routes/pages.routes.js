@@ -10,7 +10,9 @@ router.use(optionalAuth);
 
 async function getPlans() {
   const [plans] = await pool.query(
-    'SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended, features FROM plans ORDER BY price_ksh ASC, id ASC'
+    `SELECT id, slug, name, price_ksh, billing_days, max_accounts, is_recommended,
+            is_public, supports_annual, features
+     FROM plans WHERE is_public = 1 ORDER BY price_ksh ASC, id ASC`
   );
   return plans.map(withPlanPricing);
 }

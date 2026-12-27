@@ -30,7 +30,6 @@ function ensurePaystackConfigured() {
 }
 
 async function createPlanPayment({ userId, email, slug, billingCycle }) {
-  ensurePaystackConfigured();
   if (!['monthly', 'annual'].includes(billingCycle)) {
     throw paymentError(400, 'Billing cycle must be monthly or annual.');
   }
@@ -40,9 +39,16 @@ async function createPlanPayment({ userId, email, slug, billingCycle }) {
     throw paymentError(404, 'Plan not found.');
   }
   const plan = plans[0];
+  if (!Number(plan.is_public)) {
+    throw paymentError(404, 'Plan not found.');
+  }
   if (Number(plan.price_ksh) <= 0) {
     throw paymentError(400, 'The free trial does not require payment.');
   }
+  if (billingCycle === 'annual' && !Number(plan.supports_annual)) {
+    throw paymentError(400, 'This plan is available with monthly billing only.');
+  }
+  ensurePaystackConfigured();
 
   const pricing = withPlanPricing(plan);
   const amountKsh = billingCycle === 'annual'
