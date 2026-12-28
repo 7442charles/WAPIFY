@@ -1,4 +1,7 @@
-<%- include('partials/head', { title: mode === 'register' ? 'Create Client Account' : 'Client Sign In' }) %>
+<%- include('partials/head', {
+  title: mode === 'register' ? 'Create Client Account' : 'Client Sign In',
+  noindex: true,
+}) %>
 <%- include('partials/navbar', { user }) %>
 
 <main class="relative isolate flex-1 flex items-center justify-center px-4 py-10 sm:py-16">

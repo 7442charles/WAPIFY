@@ -1,5 +1,35 @@
-<%- include('partials/head', { title: 'WhatsApp Messaging API for Developers & Businesses' }) %>
+<%- include('partials/head', {
+  title: 'WhatsApp Messaging API for Developers & Businesses',
+  description: 'Connect WhatsApp accounts, send messages with a developer-friendly REST API, and manage sessions and incoming webhooks in one workspace.',
+  canonicalPath: '/',
+}) %>
 <%- include('partials/navbar', { user }) %>
+
+<script type="application/ld+json"><%- JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'Wapify',
+      url: baseUrl,
+      logo: `${baseUrl}/images/WP-wapify.jpeg`,
+    },
+    {
+      '@type': 'WebSite',
+      name: 'Wapify',
+      url: baseUrl,
+      inLanguage: 'en-KE',
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: 'Wapify',
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      url: baseUrl,
+      description: 'A multi-tenant WhatsApp REST API platform for sending messages and managing connected accounts and webhooks.',
+    },
+  ],
+}).replace(/</g, '\\u003c') %></script>
 
 <main class="flex-1">
   <section class="relative isolate overflow-hidden border-b border-slate-200/80 bg-white">

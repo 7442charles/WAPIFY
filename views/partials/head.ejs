@@ -3,7 +3,40 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <% const pageDescription = typeof description !== 'undefined' && description
+    ? description
+    : 'Wapify helps developers and businesses connect WhatsApp accounts, send messages through a REST API, and manage webhooks from one workspace.'; %>
+  <% const pageNoindex = typeof noindex !== 'undefined' && noindex; %>
+  <% const canonicalUrl = `${baseUrl}${typeof canonicalPath !== 'undefined' ? canonicalPath : '/'}`; %>
+  <% const pageOgType = typeof ogType !== 'undefined' ? ogType : 'website'; %>
+  <% const socialImageUrl = `${baseUrl}/images/WP-wapify.jpeg`; %>
   <title><%= title %> — Wapify</title>
+  <meta name="description" content="<%= pageDescription %>">
+  <meta name="robots" content="<%= pageNoindex ? 'noindex, nofollow' : 'index, follow' %>">
+  <% if (!pageNoindex) { %><link rel="canonical" href="<%= canonicalUrl %>"><% } %>
+  <meta name="theme-color" content="#078b73">
+  <link rel="icon" href="/images/favicon_io/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon_io/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon_io/favicon-16x16.png">
+  <link rel="apple-touch-icon" href="/images/favicon_io/apple-touch-icon.png">
+  <link rel="manifest" href="/images/favicon_io/site.webmanifest">
+  <meta property="og:type" content="<%= pageOgType %>">
+  <meta property="og:site_name" content="Wapify">
+  <meta property="og:locale" content="en_KE">
+  <meta property="og:title" content="<%= title %> — Wapify">
+  <meta property="og:description" content="<%= pageDescription %>">
+  <meta property="og:url" content="<%= canonicalUrl %>">
+  <meta property="og:image" content="<%= socialImageUrl %>">
+  <meta property="og:image:secure_url" content="<%= socialImageUrl %>">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1024">
+  <meta property="og:image:height" content="1024">
+  <meta property="og:image:alt" content="Wapify — multi-tenant WhatsApp API">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<%= title %> — Wapify">
+  <meta name="twitter:description" content="<%= pageDescription %>">
+  <meta name="twitter:image" content="<%= socialImageUrl %>">
+  <meta name="twitter:image:alt" content="Wapify — multi-tenant WhatsApp API">
   <script>
     (() => {
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
