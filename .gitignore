@@ -6,3 +6,4 @@ data/
 *.log
 .env1
 /certs/
+test\pytest\.env
