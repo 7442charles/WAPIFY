@@ -9,17 +9,17 @@
   <% const pageNoindex = typeof noindex !== 'undefined' && noindex; %>
   <% const canonicalUrl = `${baseUrl}${typeof canonicalPath !== 'undefined' ? canonicalPath : '/'}`; %>
   <% const pageOgType = typeof ogType !== 'undefined' ? ogType : 'website'; %>
-  <% const socialImageUrl = `${baseUrl}/images/WP-wapify.jpeg`; %>
+  <% const socialImageUrl = `${baseUrl}/images/wapify.png`; %>
   <title><%= title %> — Wapify</title>
   <meta name="description" content="<%= pageDescription %>">
   <meta name="robots" content="<%= pageNoindex ? 'noindex, nofollow' : 'index, follow' %>">
   <% if (!pageNoindex) { %><link rel="canonical" href="<%= canonicalUrl %>"><% } %>
   <meta name="theme-color" content="#078b73">
-  <link rel="icon" href="/images/favicon_io/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon_io/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon_io/favicon-16x16.png">
-  <link rel="apple-touch-icon" href="/images/favicon_io/apple-touch-icon.png">
-  <link rel="manifest" href="/images/favicon_io/site.webmanifest">
+  <link rel="icon" href="/images/wapify.png" sizes="any">
+  <!-- <link rel="icon" type="image/png" sizes="32x32" href="/images/WP.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/WP.png"> -->
+  <!-- <link rel="apple-touch-icon" href="/images/WP-apple-touch-icon.png"> -->
+  <link rel="manifest" href="/images/WP-site.webmanifest">
   <meta property="og:type" content="<%= pageOgType %>">
   <meta property="og:site_name" content="Wapify">
   <meta property="og:locale" content="en_KE">
