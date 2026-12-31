@@ -2,11 +2,31 @@ import os
 import random
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 import requests
+
+
+def load_local_env() -> None:
+    env_path = Path(__file__).with_name(".env")
+    if not env_path.is_file():
+        return
+
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+load_local_env()
 
 # --- Configuration variables ---
 URL = os.getenv("WAPIFY_URL", "https://wapify.chedcodes.com/api/v2/messages")
-API_KEY = os.getenv("WAPIFY_API_KEY", "wa_7508668c0dadb28bb9bcf55fbb516e37d838d7091ca0c017376dd9bcf0478733")
+API_KEY = os.getenv("WAPIFY_API_KEY")
 TO_NUMBER = os.getenv("WAPIFY_TO_NUMBER", "+254759418593")
 
 MESSAGES_PER_HOUR = 2
@@ -98,6 +118,6 @@ def run_scheduler(url: str, api_key: str, to_number: str) -> None:
 
 
 if __name__ == "__main__":
-    if API_KEY == "YOUR_API_KEY":
-        raise SystemExit("Set WAPIFY_API_KEY (or edit API_KEY) before running.")
+    if not API_KEY:
+        raise SystemExit("Set WAPIFY_API_KEY or add it to test/pytest/.env before running.")
     run_scheduler(URL, API_KEY, TO_NUMBER)
