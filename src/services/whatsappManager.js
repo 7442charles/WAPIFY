@@ -7,7 +7,7 @@ const { logActivity } = require('./activityLogger');
 
 // In-memory map: accountId -> { client, qrDataUrl, status, sessionId, userId }
 const activeSessions = new Map();
-const WHATSAPP_AUTH_TIMEOUT_MS = 60000;
+const WHATSAPP_AUTH_TIMEOUT_MS = 120000;
 
 function formatChatId(recipient) {
   const trimmed = String(recipient).trim();
@@ -51,6 +51,9 @@ async function startSession(account) {
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--disable-background-networking',
+        '--disable-extensions',
       ],
     },
   });

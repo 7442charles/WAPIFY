@@ -214,7 +214,7 @@ router.post('/:id/retry', async (req, res) => {
       return res.status(409).json({ error: 'This WhatsApp account is not in a failed state.' });
     }
 
-    await destroySession(accountId, rows[0].session_id);
+    await destroySession(accountId, rows[0].session_id, { removeAuthData: true });
     await pool.query(
       "UPDATE whatsapp_accounts SET status = 'disconnected' WHERE id = ?",
       [accountId]
