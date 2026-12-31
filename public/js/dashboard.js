@@ -15,6 +15,10 @@
     status: document.getElementById('dash-status'),
     statConnected: document.getElementById('stat-connected'),
     statQuota: document.getElementById('stat-quota'),
+    statMessagesToday: document.getElementById('stat-messages-today'),
+    statMessages7Days: document.getElementById('stat-messages-7-days'),
+    statMessagesMonth: document.getElementById('stat-messages-month'),
+    statMessagesOverall: document.getElementById('stat-messages-overall'),
     refreshBtn: document.getElementById('refresh-accounts-btn'),
     createForm: document.getElementById('create-account-form'),
     accountLabel: document.getElementById('account-label'),
@@ -223,6 +227,10 @@
     const data = await apiFetch('/api/accounts');
     el.statConnected.textContent = String(data.connectedCount);
     el.statQuota.textContent = `${data.totalAccounts} / ${data.maxAccounts}`;
+    el.statMessagesToday.textContent = String(data.messageMetrics?.today || 0);
+    el.statMessages7Days.textContent = String(data.messageMetrics?.last7Days || 0);
+    el.statMessagesMonth.textContent = String(data.messageMetrics?.lastMonth || 0);
+    el.statMessagesOverall.textContent = String(data.messageMetrics?.overall || 0);
     const bar = document.getElementById('quota-bar');
     if (bar) {
       const pct = Math.min(100, Math.round((data.totalAccounts / Math.max(1, data.maxAccounts)) * 100));

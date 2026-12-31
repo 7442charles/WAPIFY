@@ -1,0 +1,258 @@
+const pool = require('../config/database');
+const config = require('../config/env');
+
+function normalizePhone(value) {
+  const digits = String(value || '').replace(/[^\d]/g, '');
+  return digits || null;
+}
+
+async function findAdminWhatsAppAccount() {
+  const configuredId = config.whatsapp.adminAccountId;
+  const [rows] = await pool.query(
+    `SELECT wa.id, wa.phone_number
+     FROM whatsapp_accounts wa
+     JOIN users u ON u.id = wa.user_id
+     WHERE (${configuredId ? 'wa.id = ?' : 'u.role = ?'})
+       AND wa.status = 'connected'
+     ORDER BY wa.last_connected_at DESC
+     LIMIT 1`,
+    [configuredId || 'super_admin']
+  );
+  return rows[0] || null;
+}
+
+async function createNotificationLog({
+  userId,
+  sourceAccountId,
+  recipient,
+  notificationType,
+  reference,
+  message,
+  media,
+}) {
+  await pool.query(
+    `INSERT INTO notification_logs
+       (user_id, source_account_id, recipient, notification_type, reference, message, media_url, media_filename)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      userId || null,
+      sourceAccountId || null,
+      recipient || null,
+      notificationType,
+      reference || null,
+      message,
+      media?.url || null,
+      media?.file_name || null,
+    ]
+  );
+  const [[row]] = await pool.query(
+    `SELECT id FROM notification_logs
+     WHERE user_id <=> ? AND notification_type = ? AND reference <=> ?
+     ORDER BY id DESC LIMIT 1`,
+    [userId || null, notificationType, reference || null]
+  );
+  return row.id;
+}
+
+async function updateNotificationLog(id, fields) {
+  const keys = Object.keys(fields);
+  if (keys.length === 0) return;
+  const setClause = keys.map((key) => `${key} = ?`).join(', ');
+  await pool.query(
+    `UPDATE notification_logs SET ${setClause} WHERE id = ?`,
+    [...keys.map((key) => fields[key]), id]
+  );
+}
+
+async function sendWhatsAppNotification({
+  userId,
+  sourceAccountId,
+  recipient,
+  notificationType,
+  reference,
+  message,
+  media,
+}) {
+  const normalizedRecipient = normalizePhone(recipient);
+  let notificationId;
+  try {
+    notificationId = await createNotificationLog({
+      userId,
+      sourceAccountId,
+      recipient: normalizedRecipient,
+      notificationType,
+      reference,
+      message,
+      media,
+    });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') {
+      const [[existing]] = await pool.query(
+        `SELECT id FROM notification_logs
+         WHERE user_id <=> ? AND notification_type = ? AND reference <=> ?
+         ORDER BY id DESC LIMIT 1`,
+        [userId || null, notificationType, reference || null]
+      );
+      if (!existing) throw error;
+      notificationId = existing.id;
+      await updateNotificationLog(notificationId, {
+        recipient: normalizedRecipient,
+        message,
+        media_url: media?.url || null,
+        media_filename: media?.file_name || null,
+        status: normalizedRecipient ? 'pending' : 'pending',
+        error_message: null,
+      });
+    } else {
+    throw error;
+    }
+  }
+
+  if (!normalizedRecipient) {
+    await updateNotificationLog(notificationId, { status: 'pending' });
+    return { queued: true, notificationId };
+  }
+
+  const adminAccount = await findAdminWhatsAppAccount();
+  if (!adminAccount) {
+    await updateNotificationLog(notificationId, {
+      status: 'failed',
+      error_message: 'No connected super-admin WhatsApp account is available.',
+    });
+    return { sent: false, notificationId };
+  }
+
+  try {
+    const { sendWhatsAppMessage, sendWhatsAppMedia } = require('./whatsappGateway');
+    await sendWhatsAppMessage(adminAccount.id, normalizedRecipient, message);
+    if (media) {
+      await sendWhatsAppMedia(adminAccount.id, normalizedRecipient, media);
+    }
+    await updateNotificationLog(notificationId, {
+      admin_account_id: adminAccount.id,
+      status: 'sent',
+      sent_at: new Date(),
+      error_message: null,
+    });
+    return { sent: true, notificationId };
+  } catch (error) {
+    await updateNotificationLog(notificationId, {
+      admin_account_id: adminAccount.id,
+      status: 'failed',
+      error_message: error.message,
+    });
+    return { sent: false, notificationId, error: error.message };
+  }
+}
+
+async function flushPendingNotifications(userId, recipient) {
+  const normalizedRecipient = normalizePhone(recipient);
+  if (!normalizedRecipient) return;
+  const [pending] = await pool.query(
+    `SELECT id, notification_type, reference, message, media_url, media_filename
+     FROM notification_logs
+     WHERE user_id = ? AND status = 'pending' AND recipient IS NULL`,
+    [userId]
+  );
+  for (const notification of pending) {
+    await sendWhatsAppNotification({
+      userId,
+      recipient: normalizedRecipient,
+      notificationType: notification.notification_type,
+      reference: notification.reference,
+      message: notification.message,
+      media: notification.media_url
+        ? { url: notification.media_url, file_name: notification.media_filename }
+        : undefined,
+    });
+  }
+}
+
+async function notifyWhatsAppConnected({ userId, accountId, phoneNumber }) {
+  const recipient = normalizePhone(phoneNumber);
+  const message =
+    'Welcome to Wapify! Your WhatsApp number is now connected.\n\n'
+    + 'Next steps:\n'
+    + '1. Open your dashboard to manage your API key and webhook.\n'
+    + '2. Use the API documentation to send messages and media.\n'
+    + '3. Keep your API key private and monitor message logs.\n\n'
+    + 'Reply to this number if you need support.';
+  await sendWhatsAppNotification({
+    userId,
+    sourceAccountId: accountId,
+    recipient,
+    notificationType: 'WA_CONNECTED_WELCOME',
+    reference: `account:${accountId}`,
+    message,
+  });
+  await flushPendingNotifications(userId, recipient);
+}
+
+async function notifyRegistrationWelcome({ userId }) {
+  const message =
+    'Welcome to Wapify! Your account is ready and your 3-day trial has started.\n\n'
+    + 'Connect a WhatsApp number from your dashboard to begin. '
+    + 'You will receive setup instructions and API guidance there.';
+  return sendWhatsAppNotification({
+    userId,
+    recipient: null,
+    notificationType: 'REGISTRATION_WELCOME',
+    reference: `user:${userId}:welcome`,
+    message,
+  });
+}
+
+async function notifyPaymentReceipt({ userId, sourceAccountId, phoneNumber, reference, planName, amountKsh, currency, paidAt }) {
+  const { createPaymentReceipt } = require('./receiptService');
+  const receipt = await createPaymentReceipt({
+    reference,
+    planName,
+    amountKsh,
+    currency,
+    paidAt,
+  });
+  const message =
+    `Wapify payment receipt\n\n`
+    + `Reference: ${reference}\n`
+    + `Plan: ${planName}\n`
+    + `Amount: ${currency} ${Number(amountKsh).toLocaleString('en-KE', { maximumFractionDigits: 2 })}\n`
+    + `Paid: ${new Date(paidAt).toLocaleString()}\n`
+    + `Status: Successful\n\n`
+    + 'Your plan has been activated. Keep this receipt for your records.';
+  return sendWhatsAppNotification({
+    userId,
+    sourceAccountId,
+    recipient: phoneNumber,
+    notificationType: 'PAYMENT_RECEIPT',
+    reference,
+    message,
+    media: {
+      url: receipt.url,
+      caption: `Wapify payment receipt - ${reference}`,
+      file_name: receipt.filename,
+    },
+  });
+}
+
+async function notifyPlanExpiry({ userId, recipient, planName, expiresAt, isExpired }) {
+  const expiryDate = new Date(expiresAt).toLocaleDateString();
+  const message = isExpired
+    ? `Your Wapify ${planName} plan expired on ${expiryDate}. Renew from the Pricing page to continue using WhatsApp API features.`
+    : `Reminder: your Wapify ${planName} plan expires on ${expiryDate}. Please renew from the Pricing page to avoid interruption.`;
+  return sendWhatsAppNotification({
+    userId,
+    recipient,
+    notificationType: isExpired ? 'PLAN_EXPIRED' : 'PLAN_EXPIRING',
+    reference: `expiry:${new Date(expiresAt).toISOString().slice(0, 10)}:${isExpired ? 'expired' : 'reminder'}`,
+    message,
+  });
+}
+
+module.exports = {
+  flushPendingNotifications,
+  notifyRegistrationWelcome,
+  notifyPaymentReceipt,
+  notifyPlanExpiry,
+  notifyWhatsAppConnected,
+  sendWhatsAppNotification,
+};

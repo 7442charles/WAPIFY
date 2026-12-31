@@ -190,6 +190,7 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
   const connection = await pool.getConnection();
   let activity;
   let planName;
+  let paymentNotification;
   let transactionStarted = false;
   try {
     await connection.beginTransaction();
@@ -265,6 +266,16 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
       },
       ipAddress,
     };
+    paymentNotification = {
+      userId: payment.user_id,
+      reference: payment.reference,
+      planName: payment.plan_name,
+      amountKsh: Number(payment.amount_subunits) / KES_SUBUNITS,
+      currency: payment.currency,
+      paidAt,
+      sourceAccountId: null,
+      phoneNumber: null,
+    };
   } catch (error) {
     if (transactionStarted) await connection.rollback();
     throw error;
@@ -273,6 +284,24 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
   }
 
   if (activity) await logActivity(activity);
+  if (paymentNotification) {
+    try {
+      const [accounts] = await pool.query(
+        `SELECT id, phone_number
+         FROM whatsapp_accounts
+         WHERE user_id = ? AND phone_number IS NOT NULL
+         ORDER BY last_connected_at DESC
+         LIMIT 1`,
+        [paymentNotification.userId]
+      );
+      paymentNotification.sourceAccountId = accounts[0]?.id || null;
+      paymentNotification.phoneNumber = accounts[0]?.phone_number || null;
+      const { notifyPaymentReceipt } = require('./notificationService');
+      await notifyPaymentReceipt(paymentNotification);
+    } catch (error) {
+      console.error('Failed to queue WhatsApp payment receipt:', error.message);
+    }
+  }
   return { found: true, paid: true, planName };
 }
 

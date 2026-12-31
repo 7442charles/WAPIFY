@@ -51,10 +51,26 @@ router.get('/', async (req, res) => {
     );
 
     const connectedCount = accounts.filter((a) => a.status === 'connected').length;
+    const [[messageStats]] = await pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END), 0) AS overall,
+         COALESCE(SUM(CASE WHEN status = 'sent' AND created_at >= CURRENT_DATE THEN 1 ELSE 0 END), 0) AS today,
+         COALESCE(SUM(CASE WHEN status = 'sent' AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 6 DAY) THEN 1 ELSE 0 END), 0) AS last7Days,
+         COALESCE(SUM(CASE WHEN status = 'sent' AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH) THEN 1 ELSE 0 END), 0) AS lastMonth
+       FROM message_logs
+       WHERE user_id = ?`,
+      [req.user.id]
+    );
 
     return res.json({
       totalAccounts: accounts.length,
       connectedCount,
+      messageMetrics: {
+        overall: Number(messageStats.overall || 0),
+        today: Number(messageStats.today || 0),
+        last7Days: Number(messageStats.last7Days || 0),
+        lastMonth: Number(messageStats.lastMonth || 0),
+      },
       maxAccounts: req.user.role === 'super_admin' ? 999 : Number(req.user.max_accounts || 1),
       plan: {
         slug: req.user.plan_slug || 'trial',

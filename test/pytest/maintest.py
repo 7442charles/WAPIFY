@@ -13,7 +13,7 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 API_KEY = os.getenv("WAPIFY_API_KEY")
 API_KEY_TWO = os.getenv("WAPIFY_API_KEY_TWO")
-API_URL = os.getenv("WAPIFY_API_URL", "http://localhost:3000/api/v2/messages")
+API_URL = os.getenv("WAPIFY_API_URL", "https://wapify.chedcodes.com/api/v2/messages")
 DEFAULT_TO = os.getenv("WAPIFY_TO_NUMBER", "+254712345678")
 DEFAULT_TO_TWO = os.getenv("WAPIFY_TO_NUMBER_TWO")
 

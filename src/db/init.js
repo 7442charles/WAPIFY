@@ -188,6 +188,8 @@ async function initDatabase() {
   // Safe migrations for existing installations
   await ensureColumn('whatsapp_accounts', 'webhook_url', 'VARCHAR(512) NULL AFTER api_key');
   await ensureColumn('whatsapp_accounts', 'worker_id', 'VARCHAR(64) NULL AFTER webhook_url');
+  await ensureColumn('notification_logs', 'media_url', 'VARCHAR(512) NULL AFTER message');
+  await ensureColumn('notification_logs', 'media_filename', 'VARCHAR(255) NULL AFTER media_url');
   await ensureIndex('whatsapp_accounts', 'idx_wa_worker_id', 'worker_id');
   await ensureColumn('plans', 'is_public', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER is_recommended');
   await ensureColumn('plans', 'supports_annual', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER is_public');

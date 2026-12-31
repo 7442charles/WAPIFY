@@ -136,6 +136,16 @@ async function startSession(account) {
       action: 'WA_CONNECTED',
       details: { phoneNumber, sessionId: account.session_id },
     });
+    try {
+      const { notifyWhatsAppConnected } = require('./notificationService');
+      await notifyWhatsAppConnected({
+        userId: account.user_id,
+        accountId: account.id,
+        phoneNumber,
+      });
+    } catch (error) {
+      console.error(`Failed to send WhatsApp connection notification for account ${account.id}:`, error.message);
+    }
     console.info(
       `WhatsApp account #${account.id}: connected and ready after ${((Date.now() - sessionStartedAt) / 1000).toFixed(1)}s.`
     );

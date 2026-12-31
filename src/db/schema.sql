@@ -85,6 +85,30 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   CONSTRAINT fk_act_account FOREIGN KEY (whatsapp_account_id) REFERENCES whatsapp_accounts(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS notification_logs (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NULL,
+  source_account_id INT NULL,
+  admin_account_id INT NULL,
+  recipient VARCHAR(32) NULL,
+  channel ENUM('whatsapp') NOT NULL DEFAULT 'whatsapp',
+  notification_type VARCHAR(64) NOT NULL,
+  reference VARCHAR(96) NULL,
+  message TEXT NOT NULL,
+  media_url VARCHAR(512) NULL,
+  media_filename VARCHAR(255) NULL,
+  status ENUM('pending', 'sent', 'failed') NOT NULL DEFAULT 'pending',
+  error_message TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  sent_at TIMESTAMP NULL,
+  INDEX idx_notification_user_type (user_id, notification_type),
+  INDEX idx_notification_status (status),
+  UNIQUE KEY uq_notification_reference (user_id, notification_type, reference),
+  CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  CONSTRAINT fk_notification_source_account FOREIGN KEY (source_account_id) REFERENCES whatsapp_accounts(id) ON DELETE SET NULL,
+  CONSTRAINT fk_notification_admin_account FOREIGN KEY (admin_account_id) REFERENCES whatsapp_accounts(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS plan_payments (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   reference VARCHAR(96) NOT NULL UNIQUE,

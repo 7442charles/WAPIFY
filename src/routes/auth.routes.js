@@ -5,6 +5,7 @@ const pool = require('../config/database');
 const config = require('../config/env');
 const { authenticateJWT, loadUserWithPlan } = require('../middleware/auth');
 const { logActivity } = require('../services/activityLogger');
+const { notifyRegistrationWelcome } = require('../services/notificationService');
 
 const router = express.Router();
 
@@ -73,6 +74,9 @@ router.post('/register', async (req, res) => {
       details: { email, accountType, companyName, plan: 'trial' },
       ipAddress: req.ip,
     });
+    await notifyRegistrationWelcome({ userId: user.id }).catch((error) =>
+      console.error('Failed to queue WhatsApp welcome notification:', error.message)
+    );
 
     return res.status(201).json({ token, user });
   } catch (err) {

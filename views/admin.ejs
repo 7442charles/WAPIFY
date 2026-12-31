@@ -21,6 +21,9 @@
       <a href="#instances" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
         <span>WhatsApp Instances</span>
       </a>
+      <a href="#admin-whatsapp" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
+        <span>Admin WhatsApp</span>
+      </a>
       <a href="#activity" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
         <span>Activity Logs</span>
       </a>
@@ -64,6 +67,7 @@
       <a href="#clients" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Clients &amp; plans</a>
       <a href="#payments" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Payments</a>
       <a href="#instances" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Instances</a>
+      <a href="#admin-whatsapp" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Admin WhatsApp</a>
       <a href="#activity" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Activity</a>
     </nav>
 
@@ -86,6 +90,21 @@
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Messages Sent</span>
           <strong id="kpi-sent" class="block mt-2 text-3xl font-extrabold text-slate-900">0</strong>
           <p class="mt-1 text-xs text-slate-500">Delivered via REST API</p>
+        </div>
+        <div class="workspace-card p-6">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Messages Sent Today</span>
+          <strong id="kpi-sent-today" class="block mt-2 text-3xl font-extrabold text-slate-900">0</strong>
+          <p class="mt-1 text-xs text-slate-500">Since midnight</p>
+        </div>
+        <div class="workspace-card p-6">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Messages Sent (7 Days)</span>
+          <strong id="kpi-sent-7-days" class="block mt-2 text-3xl font-extrabold text-slate-900">0</strong>
+          <p class="mt-1 text-xs text-slate-500">Last 7 calendar days</p>
+        </div>
+        <div class="workspace-card p-6">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Messages Sent (1 Month)</span>
+          <strong id="kpi-sent-month" class="block mt-2 text-3xl font-extrabold text-slate-900">0</strong>
+          <p class="mt-1 text-xs text-slate-500">Last 1 calendar month</p>
         </div>
         <div class="workspace-card p-6">
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Messages Failed</span>
@@ -198,6 +217,58 @@
         </div>
       </section>
 
+      <!-- Dedicated super-admin WhatsApp number -->
+      <section id="admin-whatsapp" class="workspace-card p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Admin WhatsApp Number</h2>
+            <p class="text-xs text-slate-500">Dedicated super-admin number used to send welcome messages, receipts, reminders, and support replies.</p>
+          </div>
+          <button type="button" id="admin-wa-create" class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Create / Connect Number</button>
+        </div>
+
+        <div id="admin-wa-empty" class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-500">
+          No dedicated admin WhatsApp number is configured.
+        </div>
+
+        <div id="admin-wa-details" class="hidden space-y-4">
+          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Number</p>
+              <p id="admin-wa-number" class="mt-1 text-sm font-bold text-slate-900">-</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Status</p>
+              <p id="admin-wa-status" class="mt-1 text-sm font-bold text-slate-900">-</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Messages Sent</p>
+              <p id="admin-wa-sent" class="mt-1 text-sm font-bold text-slate-900">0</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Failed</p>
+              <p id="admin-wa-failed" class="mt-1 text-sm font-bold text-red-700">0</p>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <p class="text-[11px] font-semibold uppercase text-slate-500">Notifications</p>
+              <p id="admin-wa-notifications" class="mt-1 text-sm font-bold text-slate-900">0</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="admin-wa-connect" class="px-3.5 py-2 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700">Connect</button>
+            <button type="button" id="admin-wa-disconnect" class="px-3.5 py-2 rounded-lg border border-red-300 bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100">Disconnect</button>
+            <span id="admin-wa-last-connected" class="text-xs text-slate-500"></span>
+          </div>
+
+          <div id="admin-wa-qr-wrap" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p id="admin-wa-qr-status" class="text-sm font-semibold text-slate-700">Waiting for QR code...</p>
+            <img id="admin-wa-qr" alt="Admin WhatsApp QR code" class="mt-3 mx-auto max-w-[280px] rounded-lg bg-white p-2">
+            <p class="mt-3 text-xs text-slate-500">Scan this QR code with the WhatsApp account that should send platform notifications.</p>
+          </div>
+        </div>
+      </section>
+
       <!-- All WhatsApp Instances -->
       <section id="instances" class="workspace-card p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -231,6 +302,18 @@
           <h2 class="text-lg font-bold text-slate-900">Platform Activity Log</h2>
           <p class="text-xs text-slate-500">Audit trail of registrations, logins, WhatsApp pairings, revocations, messages, and webhooks.</p>
         </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            Action
+            <input id="activity-action-filter" type="search" placeholder="Filter by action..." class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-normal w-48">
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+            User
+            <input id="activity-user-filter" type="search" placeholder="Filter by email..." class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-normal w-56">
+          </label>
+          <button type="button" id="activity-apply-filters" class="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">Apply filters</button>
+          <button type="button" id="activity-clear-filters" class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50">Clear</button>
+        </div>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left border-collapse">
             <thead>
@@ -244,6 +327,45 @@
             </thead>
             <tbody id="admin-activity-body" class="divide-y divide-slate-100"></tbody>
           </table>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span id="admin-activity-page" class="text-xs text-slate-500" aria-live="polite"></span>
+          <div class="flex gap-2">
+            <button type="button" id="admin-activity-prev" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-40">Previous</button>
+            <button type="button" id="admin-activity-next" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-40">Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Notification copies -->
+      <section id="notification-copies" class="workspace-card p-5 sm:p-6 space-y-4">
+        <div class="border-b border-slate-100 pb-4">
+          <h2 class="text-lg font-bold text-slate-900">WhatsApp Notification Copies</h2>
+          <p class="text-xs text-slate-500">Admin copy of welcome, onboarding, payment receipt, and plan expiry WhatsApp notifications.</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase">
+                <th class="py-3 pr-4">Created</th>
+                <th class="py-3 pr-4">User</th>
+                <th class="py-3 pr-4">Type</th>
+                <th class="py-3 pr-4">Recipient</th>
+                <th class="py-3 pr-4">Status</th>
+                <th class="py-3 pr-4">Message</th>
+                <th class="py-3">Sent / Error</th>
+                <th class="py-3">Receipt PDF</th>
+              </tr>
+            </thead>
+            <tbody id="admin-notifications-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <span id="admin-notifications-page" class="text-xs text-slate-500" aria-live="polite"></span>
+          <div class="flex gap-2">
+            <button type="button" id="admin-notifications-prev" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-40">Previous</button>
+            <button type="button" id="admin-notifications-next" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-40">Next</button>
+          </div>
         </div>
       </section>
     </main>

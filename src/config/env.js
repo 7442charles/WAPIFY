@@ -68,6 +68,7 @@ module.exports = {
     workerBaseUrl: (process.env.WHATSAPP_WORKER_BASE_URL || '').replace(/\/+$/, ''),
     workerSharedToken: process.env.WORKER_SHARED_TOKEN || '',
     workerPort: Number(process.env.WORKER_PORT) || 5051,
+    adminAccountId: Number(process.env.ADMIN_WHATSAPP_ACCOUNT_ID) || null,
   },
   superAdmin: {
     email: process.env.SUPER_ADMIN_EMAIL || '',

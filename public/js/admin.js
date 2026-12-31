@@ -10,6 +10,17 @@
     paymentUserOffset: 0,
     paymentTotal: 0,
     paymentUserTotal: 0,
+    activityLimit: 10,
+    activityOffset: 0,
+    activityTotal: 0,
+    activityFilterAction: '',
+    activityFilterUser: '',
+    notificationLimit: 10,
+    notificationOffset: 0,
+    notificationTotal: 0,
+    adminWhatsAppAccount: null,
+    adminWhatsAppMetrics: null,
+    adminWhatsAppTimer: null,
   };
 
   const el = {
@@ -19,6 +30,9 @@
     kpiUsers: document.getElementById('kpi-users'),
     kpiConnected: document.getElementById('kpi-connected'),
     kpiSent: document.getElementById('kpi-sent'),
+    kpiSentToday: document.getElementById('kpi-sent-today'),
+    kpiSent7Days: document.getElementById('kpi-sent-7-days'),
+    kpiSentMonth: document.getElementById('kpi-sent-month'),
     kpiFailed: document.getElementById('kpi-failed'),
     kpiLifetimePayments: document.getElementById('kpi-payments-lifetime'),
     kpiMonthlyPayments: document.getElementById('kpi-payments-monthly'),
@@ -28,6 +42,31 @@
     usersBody: document.getElementById('admin-users-body'),
     accountsBody: document.getElementById('admin-accounts-body'),
     activityBody: document.getElementById('admin-activity-body'),
+    activityActionFilter: document.getElementById('activity-action-filter'),
+    activityUserFilter: document.getElementById('activity-user-filter'),
+    activityApplyFilters: document.getElementById('activity-apply-filters'),
+    activityClearFilters: document.getElementById('activity-clear-filters'),
+    activityPage: document.getElementById('admin-activity-page'),
+    activityPrev: document.getElementById('admin-activity-prev'),
+    activityNext: document.getElementById('admin-activity-next'),
+    notificationsBody: document.getElementById('admin-notifications-body'),
+    notificationsPage: document.getElementById('admin-notifications-page'),
+    notificationsPrev: document.getElementById('admin-notifications-prev'),
+    notificationsNext: document.getElementById('admin-notifications-next'),
+    adminWaCreate: document.getElementById('admin-wa-create'),
+    adminWaEmpty: document.getElementById('admin-wa-empty'),
+    adminWaDetails: document.getElementById('admin-wa-details'),
+    adminWaNumber: document.getElementById('admin-wa-number'),
+    adminWaStatus: document.getElementById('admin-wa-status'),
+    adminWaSent: document.getElementById('admin-wa-sent'),
+    adminWaFailed: document.getElementById('admin-wa-failed'),
+    adminWaNotifications: document.getElementById('admin-wa-notifications'),
+    adminWaLastConnected: document.getElementById('admin-wa-last-connected'),
+    adminWaConnect: document.getElementById('admin-wa-connect'),
+    adminWaDisconnect: document.getElementById('admin-wa-disconnect'),
+    adminWaQrWrap: document.getElementById('admin-wa-qr-wrap'),
+    adminWaQrStatus: document.getElementById('admin-wa-qr-status'),
+    adminWaQr: document.getElementById('admin-wa-qr'),
     paymentsBody: document.getElementById('admin-payments-body'),
     paymentUsersBody: document.getElementById('admin-payment-users-body'),
     paymentsPage: document.getElementById('admin-payments-page'),
@@ -220,6 +259,213 @@
     el.paymentUsersNext.disabled = state.paymentUserOffset + state.paymentUserLimit >= state.paymentUserTotal;
   }
 
+  function renderActivity(logs) {
+    el.activityBody.replaceChildren();
+    if (logs.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.className = 'py-6 text-center text-sm text-slate-500';
+      td.textContent = 'No activity logs found.';
+      tr.appendChild(td);
+      el.activityBody.appendChild(tr);
+    }
+
+    for (const row of logs) {
+      const tr = document.createElement('tr');
+      const cols = [
+        new Date(row.created_at).toLocaleString(),
+        row.user_email || 'System',
+        row.action,
+        row.account_label ? `${row.account_label}${row.phone_number ? ` (+${row.phone_number})` : ''}` : '-',
+        row.details ? JSON.stringify(row.details) : '-',
+      ];
+      for (const text of cols) {
+        const td = document.createElement('td');
+        td.className = 'py-3 pr-4 text-xs';
+        td.textContent = text;
+        tr.appendChild(td);
+      }
+      el.activityBody.appendChild(tr);
+    }
+
+    const first = state.activityTotal === 0 ? 0 : state.activityOffset + 1;
+    const last = Math.min(state.activityOffset + state.activityLimit, state.activityTotal);
+    el.activityPage.textContent = `Showing ${first}–${last} of ${state.activityTotal} activity logs`;
+    el.activityPrev.disabled = state.activityOffset === 0;
+    el.activityNext.disabled = state.activityOffset + state.activityLimit >= state.activityTotal;
+  }
+
+  async function loadActivity() {
+    const params = new URLSearchParams({
+      limit: String(state.activityLimit),
+      offset: String(state.activityOffset),
+    });
+    if (state.activityFilterAction) params.set('action', state.activityFilterAction);
+    if (state.activityFilterUser) params.set('userEmail', state.activityFilterUser);
+    const data = await apiFetch(`/api/admin/activity?${params.toString()}`);
+    state.activityTotal = Number(data.total || 0);
+    renderActivity(data.logs || []);
+  }
+
+  function renderNotifications(notifications) {
+    el.notificationsBody.replaceChildren();
+    if (notifications.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 8;
+      td.className = 'py-6 text-center text-sm text-slate-500';
+      td.textContent = 'No notification copies found.';
+      tr.appendChild(td);
+      el.notificationsBody.appendChild(tr);
+    }
+
+    for (const notification of notifications) {
+      const tr = document.createElement('tr');
+      const values = [
+        new Date(notification.created_at).toLocaleString(),
+        notification.user_email || 'System',
+        notification.notification_type,
+        notification.recipient || '-',
+        notification.status,
+        notification.message,
+        notification.sent_at ? new Date(notification.sent_at).toLocaleString() : notification.error_message || '-',
+        notification.media_url || '',
+      ];
+      for (const [index, value] of values.entries()) {
+        const td = document.createElement('td');
+        td.className = `py-3 pr-4 text-xs ${index === 5 ? 'max-w-md whitespace-normal break-words' : ''}`;
+        if (index === 7 && value) {
+          const link = document.createElement('a');
+          link.href = value;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.className = 'font-semibold text-brand-700 hover:underline';
+          link.textContent = notification.media_filename || 'Download PDF';
+          td.appendChild(link);
+        } else {
+          td.textContent = value || '-';
+        }
+        tr.appendChild(td);
+      }
+      el.notificationsBody.appendChild(tr);
+    }
+
+    const first = state.notificationTotal === 0 ? 0 : state.notificationOffset + 1;
+    const last = Math.min(state.notificationOffset + state.notificationLimit, state.notificationTotal);
+    el.notificationsPage.textContent = `Showing ${first}–${last} of ${state.notificationTotal} notification copies`;
+    el.notificationsPrev.disabled = state.notificationOffset === 0;
+    el.notificationsNext.disabled = state.notificationOffset + state.notificationLimit >= state.notificationTotal;
+  }
+
+  async function loadNotifications() {
+    const data = await apiFetch(
+      `/api/admin/notifications?limit=${state.notificationLimit}&offset=${state.notificationOffset}`
+    );
+    state.notificationTotal = Number(data.total || 0);
+    renderNotifications(data.notifications || []);
+  }
+
+  function stopAdminWhatsAppPolling() {
+    if (state.adminWhatsAppTimer) {
+      clearInterval(state.adminWhatsAppTimer);
+      state.adminWhatsAppTimer = null;
+    }
+  }
+
+  function renderAdminWhatsApp() {
+    const account = state.adminWhatsAppAccount;
+    const metrics = state.adminWhatsAppMetrics;
+    el.adminWaEmpty.classList.toggle('hidden', Boolean(account));
+    el.adminWaDetails.classList.toggle('hidden', !account);
+    el.adminWaCreate.classList.toggle('hidden', Boolean(account));
+    if (!account) return;
+
+    el.adminWaNumber.textContent = account.phone_number ? `+${account.phone_number}` : 'Not paired';
+    el.adminWaStatus.textContent = account.status;
+    el.adminWaSent.textContent = String(metrics?.messagesSent || 0);
+    el.adminWaFailed.textContent = String(metrics?.messagesFailed || 0);
+    el.adminWaNotifications.textContent =
+      `${metrics?.notificationsSent || 0} sent / ${metrics?.notificationsFailed || 0} failed`;
+    el.adminWaLastConnected.textContent = account.last_connected_at
+      ? `Last connected ${new Date(account.last_connected_at).toLocaleString()}`
+      : 'Not connected yet';
+    el.adminWaConnect.disabled = account.status === 'connected';
+    el.adminWaConnect.textContent = account.status === 'failed' ? 'Retry Connection' : 'Connect';
+  }
+
+  async function pollAdminWhatsAppQr(accountId) {
+    stopAdminWhatsAppPolling();
+    el.adminWaQrWrap.classList.remove('hidden');
+    el.adminWaQrStatus.textContent = 'Waiting for QR code...';
+
+    const poll = async () => {
+      try {
+        const data = await apiFetch(`/api/accounts/${accountId}/qr`);
+        el.adminWaQrStatus.textContent =
+          data.status === 'connected'
+            ? 'Connected successfully.'
+            : data.status === 'authenticated'
+              ? 'Authenticated. Finishing connection...'
+              : `Status: ${data.status || 'starting'}`;
+        if (data.qrDataUrl) {
+          el.adminWaQr.src = data.qrDataUrl;
+          el.adminWaQr.classList.remove('hidden');
+        } else {
+          el.adminWaQr.classList.add('hidden');
+        }
+        if (data.status === 'connected') {
+          stopAdminWhatsAppPolling();
+          el.adminWaQrWrap.classList.add('hidden');
+          showStatus('Admin WhatsApp number connected.');
+          await loadAdminWhatsApp();
+        }
+      } catch (error) {
+        el.adminWaQrStatus.textContent = error.message;
+      }
+    };
+
+    await poll();
+    state.adminWhatsAppTimer = setInterval(poll, 3000);
+  }
+
+  async function loadAdminWhatsApp() {
+    const data = await apiFetch('/api/admin/whatsapp-account');
+    state.adminWhatsAppAccount = data.account;
+    state.adminWhatsAppMetrics = data.metrics;
+    renderAdminWhatsApp();
+  }
+
+  async function createAdminWhatsApp() {
+    const data = await apiFetch('/api/accounts', {
+      method: 'POST',
+      body: JSON.stringify({ label: 'Dedicated Admin WhatsApp' }),
+    });
+    const accountId = data.account.id;
+    await loadAdminWhatsApp();
+    await pollAdminWhatsAppQr(accountId);
+  }
+
+  async function connectAdminWhatsApp() {
+    const account = state.adminWhatsAppAccount;
+    if (!account) return createAdminWhatsApp();
+    if (account.status === 'failed') {
+      await apiFetch(`/api/accounts/${account.id}/retry`, { method: 'POST' });
+    }
+    await pollAdminWhatsAppQr(account.id);
+  }
+
+  async function disconnectAdminWhatsApp() {
+    const account = state.adminWhatsAppAccount;
+    if (!account) return;
+    if (!window.confirm('Disconnect and remove the dedicated admin WhatsApp number?')) return;
+    await apiFetch(`/api/accounts/${account.id}`, { method: 'DELETE' });
+    stopAdminWhatsAppPolling();
+    el.adminWaQrWrap.classList.add('hidden');
+    showStatus('Admin WhatsApp number disconnected.');
+    await loadAdminWhatsApp();
+  }
+
   function renderInstances() {
     const query = (el.instanceSearch?.value || '').trim().toLowerCase();
     const filtered = query
@@ -323,6 +569,9 @@
     el.kpiUsers.textContent = String(overview.stats.totalUsers);
     el.kpiConnected.textContent = String(overview.stats.connectedAccounts);
     el.kpiSent.textContent = String(overview.stats.sentMessages);
+    el.kpiSentToday.textContent = String(overview.stats.sentToday);
+    el.kpiSent7Days.textContent = String(overview.stats.sentLast7Days);
+    el.kpiSentMonth.textContent = String(overview.stats.sentLastMonth);
     el.kpiFailed.textContent = String(overview.stats.failedMessages);
     el.kpiLifetimePayments.textContent = formatKsh(overview.stats.lifetimePaymentsKsh);
     el.kpiMonthlyPayments.textContent = formatKsh(overview.stats.monthlyPaymentsKsh);
@@ -423,25 +672,9 @@
     state.accounts = accountsData.accounts || [];
     renderInstances();
 
-    // Render activity logs
-    el.activityBody.replaceChildren();
-    for (const row of overview.recentActivity) {
-      const tr = document.createElement('tr');
-      const cols = [
-        new Date(row.created_at).toLocaleString(),
-        row.user_email || 'System',
-        row.action,
-        row.account_label ? `${row.account_label}${row.phone_number ? ` (+${row.phone_number})` : ''}` : '-',
-        row.details ? JSON.stringify(row.details) : '-',
-      ];
-      for (const text of cols) {
-        const td = document.createElement('td');
-        td.className = 'py-3 pr-4 text-xs';
-        td.textContent = text;
-        tr.appendChild(td);
-      }
-      el.activityBody.appendChild(tr);
-    }
+    await loadActivity();
+    await loadNotifications();
+    await loadAdminWhatsApp();
   }
 
   const adminLogoutBtn = document.getElementById('admin-logout-btn');
@@ -471,6 +704,45 @@
   el.paymentUsersNext.addEventListener('click', () => {
     state.paymentUserOffset += state.paymentUserLimit;
     loadAll().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.activityApplyFilters.addEventListener('click', () => {
+    state.activityFilterAction = el.activityActionFilter.value.trim();
+    state.activityFilterUser = el.activityUserFilter.value.trim();
+    state.activityOffset = 0;
+    loadActivity().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.activityClearFilters.addEventListener('click', () => {
+    el.activityActionFilter.value = '';
+    el.activityUserFilter.value = '';
+    state.activityFilterAction = '';
+    state.activityFilterUser = '';
+    state.activityOffset = 0;
+    loadActivity().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.activityPrev.addEventListener('click', () => {
+    state.activityOffset = Math.max(0, state.activityOffset - state.activityLimit);
+    loadActivity().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.activityNext.addEventListener('click', () => {
+    state.activityOffset += state.activityLimit;
+    loadActivity().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.notificationsPrev.addEventListener('click', () => {
+    state.notificationOffset = Math.max(0, state.notificationOffset - state.notificationLimit);
+    loadNotifications().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.notificationsNext.addEventListener('click', () => {
+    state.notificationOffset += state.notificationLimit;
+    loadNotifications().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.adminWaCreate.addEventListener('click', () => {
+    createAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.adminWaConnect.addEventListener('click', () => {
+    connectAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
+  });
+  el.adminWaDisconnect.addEventListener('click', () => {
+    disconnectAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
   });
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
   loadAll().catch((e) => showStatus(e.message, 'error'));

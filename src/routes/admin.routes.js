@@ -29,7 +29,10 @@ router.get('/overview', async (req, res) => {
       `SELECT
          COUNT(*) AS totalMessages,
          SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sentMessages,
-         SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failedMessages
+         SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failedMessages,
+         SUM(CASE WHEN status = 'sent' AND created_at >= CURRENT_DATE THEN 1 ELSE 0 END) AS sentToday,
+         SUM(CASE WHEN status = 'sent' AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 6 DAY) THEN 1 ELSE 0 END) AS sentLast7Days,
+         SUM(CASE WHEN status = 'sent' AND created_at >= DATE_SUB(CURRENT_DATE, INTERVAL 1 MONTH) THEN 1 ELSE 0 END) AS sentLastMonth
        FROM message_logs`
     );
     const [[paymentStats]] = await pool.query(
@@ -62,6 +65,9 @@ router.get('/overview', async (req, res) => {
         totalMessages: Number(messageStats.totalMessages || 0),
         sentMessages: Number(messageStats.sentMessages || 0),
         failedMessages: Number(messageStats.failedMessages || 0),
+        sentToday: Number(messageStats.sentToday || 0),
+        sentLast7Days: Number(messageStats.sentLast7Days || 0),
+        sentLastMonth: Number(messageStats.sentLastMonth || 0),
         lifetimePaymentsKsh: Number(paymentStats.lifetimePaidSubunits || 0) / 100,
         monthlyPaymentsKsh: Number(paymentStats.monthlyPaidSubunits || 0) / 100,
         successfulPayments: Number(paymentStats.successfulPayments || 0),
@@ -298,29 +304,41 @@ router.delete('/accounts/:id', async (req, res) => {
 });
 
 /**
- * Full activity log stream with optional filters (action, userId, limit, offset).
+ * Full activity log stream with optional filters (action, userId, userEmail, limit, offset).
  */
 router.get('/activity', async (req, res) => {
   try {
-    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const limit = 10;
     const offset = Math.max(Number(req.query.offset) || 0, 0);
     const action = req.query.action ? String(req.query.action).trim() : null;
     const userId = req.query.userId ? Number(req.query.userId) : null;
+    const userEmail = req.query.userEmail ? String(req.query.userEmail).trim() : null;
 
     const conditions = [];
     const params = [];
 
     if (action) {
-      conditions.push('al.action = ?');
-      params.push(action);
+      conditions.push('al.action LIKE ?');
+      params.push(`%${action}%`);
     }
     if (userId) {
       conditions.push('al.user_id = ?');
       params.push(userId);
     }
+    if (userEmail) {
+      conditions.push('u.email LIKE ?');
+      params.push(`%${userEmail}%`);
+    }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
+    const [[count]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM activity_logs al
+       LEFT JOIN users u ON u.id = al.user_id
+       ${whereClause}`,
+      params
+    );
     const [logs] = await pool.query(
       `SELECT al.id, al.user_id, al.whatsapp_account_id, al.action, al.details,
               al.ip_address, al.created_at,
@@ -336,12 +354,93 @@ router.get('/activity', async (req, res) => {
 
     return res.json({
       logs: logs.map((row) => ({ ...row, details: parseJsonIfString(row.details) })),
+      total: Number(count.total),
       limit,
       offset,
     });
   } catch (err) {
     console.error('Admin activity error:', err);
     return res.status(500).json({ error: 'Failed to load activity logs' });
+  }
+});
+
+router.get('/whatsapp-account', async (req, res) => {
+  try {
+    const [accounts] = await pool.query(
+      `SELECT wa.id, wa.label, wa.phone_number, wa.status, wa.last_connected_at, wa.created_at
+       FROM whatsapp_accounts wa
+       WHERE wa.user_id = ?
+       ORDER BY wa.last_connected_at DESC, wa.created_at DESC`,
+      [req.user.id]
+    );
+
+    if (accounts.length === 0) {
+      return res.json({ account: null, metrics: null });
+    }
+
+    const account = accounts[0];
+    const [[messageMetrics]] = await pool.query(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
+         SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+       FROM message_logs
+       WHERE whatsapp_account_id = ?`,
+      [account.id]
+    );
+    const [[notificationMetrics]] = await pool.query(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
+         SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+       FROM notification_logs
+       WHERE admin_account_id = ?`,
+      [account.id]
+    );
+
+    return res.json({
+      account,
+      metrics: {
+        messagesTotal: Number(messageMetrics.total || 0),
+        messagesSent: Number(messageMetrics.sent || 0),
+        messagesFailed: Number(messageMetrics.failed || 0),
+        notificationsTotal: Number(notificationMetrics.total || 0),
+        notificationsSent: Number(notificationMetrics.sent || 0),
+        notificationsFailed: Number(notificationMetrics.failed || 0),
+      },
+    });
+  } catch (err) {
+    console.error('Admin WhatsApp account metrics error:', err);
+    return res.status(500).json({ error: 'Failed to load admin WhatsApp account.' });
+  }
+});
+
+router.get('/notifications', async (req, res) => {
+  try {
+    const limit = 10;
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const [[count]] = await pool.query('SELECT COUNT(*) AS total FROM notification_logs');
+    const [notifications] = await pool.query(
+      `SELECT nl.id, nl.user_id, u.email AS user_email, nl.recipient,
+              nl.notification_type, nl.reference, nl.message, nl.status,
+             nl.error_message, nl.media_url, nl.media_filename, nl.created_at, nl.sent_at,
+              admin_wa.phone_number AS admin_phone_number
+       FROM notification_logs nl
+       LEFT JOIN users u ON u.id = nl.user_id
+       LEFT JOIN whatsapp_accounts admin_wa ON admin_wa.id = nl.admin_account_id
+       ORDER BY nl.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [limit, offset]
+    );
+    return res.json({
+      notifications,
+      total: Number(count.total),
+      limit,
+      offset,
+    });
+  } catch (err) {
+    console.error('Admin notifications error:', err);
+    return res.status(500).json({ error: 'Failed to load notification copies.' });
   }
 });
 
