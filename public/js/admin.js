@@ -78,6 +78,8 @@
     adminWaCodeResult: document.getElementById('admin-wa-code-result'),
     adminWaCode: document.getElementById('admin-wa-code'),
     adminWaQrPlaceholder: document.getElementById('admin-wa-qr-placeholder'),
+    adminWaCreateForm: document.getElementById('admin-wa-create-form'),
+    adminWaName: document.getElementById('admin-wa-name'),
     paymentsBody: document.getElementById('admin-payments-body'),
     paymentUsersBody: document.getElementById('admin-payment-users-body'),
     paymentsPage: document.getElementById('admin-payments-page'),
@@ -397,14 +399,18 @@
       el.adminWaPhoneTab.setAttribute('aria-selected', String(!useQr));
     }
 
-    function openAdminWhatsAppDialog() {
+    function openAdminWhatsAppDialog({ create = false } = {}) {
       el.adminWaDialogError.classList.add('hidden');
       el.adminWaDialogError.textContent = '';
       el.adminWaCodeResult.classList.add('hidden');
       el.adminWaCode.textContent = '';
       el.adminWaQr.classList.add('hidden');
       el.adminWaQrPlaceholder.classList.remove('hidden');
-      setAdminWhatsAppConnectionMethod('qr');
+      el.adminWaCreateForm.classList.toggle('hidden', !create);
+      el.adminWaQrTab.parentElement.classList.toggle('hidden', create);
+      el.adminWaQrPanel.classList.toggle('hidden', create);
+      el.adminWaPhoneForm.classList.toggle('hidden', true);
+      if (!create) setAdminWhatsAppConnectionMethod('qr');
       if (!el.adminWaDialog.open) el.adminWaDialog.showModal();
     }
   }
@@ -479,10 +485,10 @@
     renderAdminWhatsApp();
   }
 
-  async function createAdminWhatsApp() {
+  async function createAdminWhatsApp(label) {
     const data = await apiFetch('/api/accounts', {
       method: 'POST',
-      body: JSON.stringify({ label: 'Dedicated Admin WhatsApp' }),
+      body: JSON.stringify({ label }),
     });
     const accountId = data.account.id;
     await loadAdminWhatsApp();
@@ -517,6 +523,21 @@
       await apiFetch(`/api/accounts/${account.id}/retry`, { method: 'POST' });
     }
     await pollAdminWhatsAppQr(account.id);
+  }
+
+  async function submitAdminWhatsAppCreate(event) {
+    event.preventDefault();
+    const label = el.adminWaName.value.trim();
+    if (!label) return;
+    el.adminWaCreateForm.querySelector('button[type="submit"]').disabled = true;
+    el.adminWaDialogError.classList.add('hidden');
+    try {
+      await createAdminWhatsApp(label);
+    } catch (error) {
+      el.adminWaDialogError.textContent = error.message;
+      el.adminWaDialogError.classList.remove('hidden');
+      el.adminWaCreateForm.querySelector('button[type="submit"]').disabled = false;
+    }
   }
 
   async function disconnectAdminWhatsApp() {
@@ -798,9 +819,7 @@
     state.notificationOffset += state.notificationLimit;
     loadNotifications().catch((e) => showStatus(e.message, 'error'));
   });
-  el.adminWaCreate.addEventListener('click', () => {
-    createAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
-  });
+  el.adminWaCreate.addEventListener('click', () => openAdminWhatsAppDialog({ create: true }));
   el.adminWaConnect.addEventListener('click', () => {
     connectAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
   });
@@ -811,6 +830,7 @@
   el.adminWaQrTab.addEventListener('click', () => setAdminWhatsAppConnectionMethod('qr'));
   el.adminWaPhoneTab.addEventListener('click', () => setAdminWhatsAppConnectionMethod('phone'));
   el.adminWaPhoneForm.addEventListener('submit', requestAdminWhatsAppPairingCode);
+  el.adminWaCreateForm.addEventListener('submit', submitAdminWhatsAppCreate);
   el.adminWaDialog.addEventListener('close', stopAdminWhatsAppPolling);
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
   loadAll().catch((e) => showStatus(e.message, 'error'));
