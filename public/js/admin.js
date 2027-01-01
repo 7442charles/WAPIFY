@@ -64,9 +64,20 @@
     adminWaLastConnected: document.getElementById('admin-wa-last-connected'),
     adminWaConnect: document.getElementById('admin-wa-connect'),
     adminWaDisconnect: document.getElementById('admin-wa-disconnect'),
-    adminWaQrWrap: document.getElementById('admin-wa-qr-wrap'),
     adminWaQrStatus: document.getElementById('admin-wa-qr-status'),
     adminWaQr: document.getElementById('admin-wa-qr'),
+    adminWaDialog: document.getElementById('admin-wa-connect-dialog'),
+    adminWaDialogClose: document.getElementById('admin-wa-dialog-close'),
+    adminWaDialogError: document.getElementById('admin-wa-dialog-error'),
+    adminWaQrTab: document.getElementById('admin-wa-qr-tab'),
+    adminWaPhoneTab: document.getElementById('admin-wa-phone-tab'),
+    adminWaQrPanel: document.getElementById('admin-wa-qr-panel'),
+    adminWaPhoneForm: document.getElementById('admin-wa-phone-form'),
+    adminWaPhone: document.getElementById('admin-wa-phone'),
+    adminWaRequestCode: document.getElementById('admin-wa-request-code'),
+    adminWaCodeResult: document.getElementById('admin-wa-code-result'),
+    adminWaCode: document.getElementById('admin-wa-code'),
+    adminWaQrPlaceholder: document.getElementById('admin-wa-qr-placeholder'),
     paymentsBody: document.getElementById('admin-payments-body'),
     paymentUsersBody: document.getElementById('admin-payment-users-body'),
     paymentsPage: document.getElementById('admin-payments-page'),
@@ -371,6 +382,31 @@
       clearInterval(state.adminWhatsAppTimer);
       state.adminWhatsAppTimer = null;
     }
+
+    function setAdminWhatsAppConnectionMethod(method) {
+      const useQr = method === 'qr';
+      el.adminWaQrPanel.classList.toggle('hidden', !useQr);
+      el.adminWaPhoneForm.classList.toggle('hidden', useQr);
+      el.adminWaQrTab.className = useQr
+        ? 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white'
+        : 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700';
+      el.adminWaPhoneTab.className = useQr
+        ? 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700'
+        : 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white';
+      el.adminWaQrTab.setAttribute('aria-selected', String(useQr));
+      el.adminWaPhoneTab.setAttribute('aria-selected', String(!useQr));
+    }
+
+    function openAdminWhatsAppDialog() {
+      el.adminWaDialogError.classList.add('hidden');
+      el.adminWaDialogError.textContent = '';
+      el.adminWaCodeResult.classList.add('hidden');
+      el.adminWaCode.textContent = '';
+      el.adminWaQr.classList.add('hidden');
+      el.adminWaQrPlaceholder.classList.remove('hidden');
+      setAdminWhatsAppConnectionMethod('qr');
+      if (!el.adminWaDialog.open) el.adminWaDialog.showModal();
+    }
   }
 
   function renderAdminWhatsApp() {
@@ -396,12 +432,13 @@
 
   async function pollAdminWhatsAppQr(accountId) {
     stopAdminWhatsAppPolling();
-    el.adminWaQrWrap.classList.remove('hidden');
+    openAdminWhatsAppDialog();
     el.adminWaQrStatus.textContent = 'Waiting for QR code...';
 
     const poll = async () => {
       try {
         const data = await apiFetch(`/api/accounts/${accountId}/qr`);
+        el.adminWaDialogError.classList.add('hidden');
         el.adminWaQrStatus.textContent =
           data.status === 'connected'
             ? 'Connected successfully.'
@@ -411,14 +448,20 @@
         if (data.qrDataUrl) {
           el.adminWaQr.src = data.qrDataUrl;
           el.adminWaQr.classList.remove('hidden');
+          el.adminWaQrPlaceholder.classList.add('hidden');
         } else {
           el.adminWaQr.classList.add('hidden');
+          el.adminWaQrPlaceholder.classList.remove('hidden');
         }
         if (data.status === 'connected') {
           stopAdminWhatsAppPolling();
-          el.adminWaQrWrap.classList.add('hidden');
+          el.adminWaDialog.close();
           showStatus('Admin WhatsApp number connected.');
           await loadAdminWhatsApp();
+        } else if (data.status === 'failed') {
+          stopAdminWhatsAppPolling();
+          el.adminWaDialogError.textContent = data.error || 'WhatsApp failed to initialize. Close this dialog and retry.';
+          el.adminWaDialogError.classList.remove('hidden');
         }
       } catch (error) {
         el.adminWaQrStatus.textContent = error.message;
@@ -446,6 +489,27 @@
     await pollAdminWhatsAppQr(accountId);
   }
 
+  async function requestAdminWhatsAppPairingCode(event) {
+    event.preventDefault();
+    const account = state.adminWhatsAppAccount;
+    if (!account) return;
+    el.adminWaRequestCode.disabled = true;
+    el.adminWaDialogError.classList.add('hidden');
+    try {
+      const data = await apiFetch(`/api/accounts/${account.id}/pairing-code`, {
+        method: 'POST',
+        body: JSON.stringify({ phone_number: el.adminWaPhone.value.trim() }),
+      });
+      el.adminWaCode.textContent = data.pairingCode;
+      el.adminWaCodeResult.classList.remove('hidden');
+    } catch (error) {
+      el.adminWaDialogError.textContent = error.message;
+      el.adminWaDialogError.classList.remove('hidden');
+    } finally {
+      el.adminWaRequestCode.disabled = false;
+    }
+  }
+
   async function connectAdminWhatsApp() {
     const account = state.adminWhatsAppAccount;
     if (!account) return createAdminWhatsApp();
@@ -461,7 +525,6 @@
     if (!window.confirm('Disconnect and remove the dedicated admin WhatsApp number?')) return;
     await apiFetch(`/api/accounts/${account.id}`, { method: 'DELETE' });
     stopAdminWhatsAppPolling();
-    el.adminWaQrWrap.classList.add('hidden');
     showStatus('Admin WhatsApp number disconnected.');
     await loadAdminWhatsApp();
   }
@@ -744,6 +807,11 @@
   el.adminWaDisconnect.addEventListener('click', () => {
     disconnectAdminWhatsApp().catch((e) => showStatus(e.message, 'error'));
   });
+  el.adminWaDialogClose.addEventListener('click', () => el.adminWaDialog.close());
+  el.adminWaQrTab.addEventListener('click', () => setAdminWhatsAppConnectionMethod('qr'));
+  el.adminWaPhoneTab.addEventListener('click', () => setAdminWhatsAppConnectionMethod('phone'));
+  el.adminWaPhoneForm.addEventListener('submit', requestAdminWhatsAppPairingCode);
+  el.adminWaDialog.addEventListener('close', stopAdminWhatsAppPolling);
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
   loadAll().catch((e) => showStatus(e.message, 'error'));
 })();

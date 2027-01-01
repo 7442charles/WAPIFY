@@ -261,11 +261,6 @@
             <span id="admin-wa-last-connected" class="text-xs text-slate-500"></span>
           </div>
 
-          <div id="admin-wa-qr-wrap" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <p id="admin-wa-qr-status" class="text-sm font-semibold text-slate-700">Waiting for QR code...</p>
-            <img id="admin-wa-qr" alt="Admin WhatsApp QR code" class="mt-3 mx-auto max-w-[280px] rounded-lg bg-white p-2">
-            <p class="mt-3 text-xs text-slate-500">Scan this QR code with the WhatsApp account that should send platform notifications.</p>
-          </div>
         </div>
       </section>
 
@@ -371,6 +366,46 @@
     </main>
   </div>
 </div>
+
+<dialog id="admin-wa-connect-dialog" class="rounded-2xl border border-slate-200 p-0 max-w-md w-full shadow-2xl backdrop:bg-slate-950/60">
+  <div class="p-6">
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h2 class="text-lg font-bold text-slate-900">Connect Admin WhatsApp</h2>
+        <p class="mt-1 text-sm text-slate-500">Link the dedicated number used for Wapify notifications.</p>
+      </div>
+      <button type="button" id="admin-wa-dialog-close" class="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close connection dialog">x</button>
+    </div>
+
+    <div class="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Connection method">
+      <button type="button" id="admin-wa-qr-tab" class="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white" role="tab" aria-selected="true">QR code</button>
+      <button type="button" id="admin-wa-phone-tab" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700" role="tab" aria-selected="false">Phone code</button>
+    </div>
+
+    <div id="admin-wa-qr-panel" class="mt-5 text-center">
+      <p id="admin-wa-qr-status" class="text-sm font-semibold text-slate-700" aria-live="polite">Waiting for QR code...</p>
+      <div class="mt-4 flex min-h-[280px] items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <img id="admin-wa-qr" alt="Admin WhatsApp QR code" class="hidden max-w-[280px] rounded-lg bg-white p-2">
+        <p id="admin-wa-qr-placeholder" class="text-sm text-slate-500">Preparing WhatsApp Web...</p>
+      </div>
+      <p class="mt-3 text-xs text-slate-500">Open WhatsApp, go to Linked Devices, and scan the QR code.</p>
+    </div>
+
+    <form id="admin-wa-phone-form" class="mt-5 hidden space-y-3">
+      <div>
+        <label for="admin-wa-phone" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Phone number</label>
+        <input id="admin-wa-phone" type="tel" required placeholder="+254712345678" class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm">
+      </div>
+      <button type="submit" id="admin-wa-request-code" class="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Generate Pairing Code</button>
+      <div id="admin-wa-code-result" class="hidden rounded-xl bg-slate-900 p-4 text-center">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enter this code in WhatsApp</p>
+        <strong id="admin-wa-code" class="mt-1 block text-2xl tracking-widest text-white"></strong>
+      </div>
+    </form>
+
+    <p id="admin-wa-dialog-error" class="mt-4 hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
+  </div>
+</dialog>
 
 <script src="/js/admin.js"></script>
 </body>
