@@ -86,14 +86,38 @@ async function insertAccountWithWorker({ userId, sessionId, label, apiKey }) {
 
 async function getWorkerForAccount(accountId) {
   const [rows] = await pool.query(
-    `SELECT w.worker_id, w.base_url, w.last_seen_at
+    `SELECT wa.worker_id AS assigned_worker_id,
+            w.worker_id, w.base_url, w.last_seen_at
      FROM whatsapp_accounts wa
-     JOIN whatsapp_workers w ON w.worker_id = wa.worker_id
+     LEFT JOIN whatsapp_workers w ON w.worker_id = wa.worker_id
      WHERE wa.id = ?
      LIMIT 1`,
     [accountId]
   );
-  const worker = rows[0];
+  const account = rows[0];
+  if (!account) {
+    const error = new Error('The WhatsApp account is unavailable.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  let worker = account.worker_id
+    ? {
+        worker_id: account.worker_id,
+        base_url: account.base_url,
+        last_seen_at: account.last_seen_at,
+      }
+    : null;
+
+  if (!worker || !isWorkerOnline(worker)) {
+    const replacement = await selectWorkerForAccount();
+    await pool.query(
+      'UPDATE whatsapp_accounts SET worker_id = ? WHERE id = ?',
+      [replacement.worker_id, accountId]
+    );
+    worker = replacement;
+  }
+
   if (!worker || !isWorkerOnline(worker)) {
     const error = new Error('The WhatsApp worker assigned to this account is unavailable.');
     error.statusCode = 503;
