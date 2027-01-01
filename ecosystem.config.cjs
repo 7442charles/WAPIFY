@@ -4,6 +4,12 @@ const commonEnv = {
   NODE_ENV: 'production',
   WHATSAPP_WORKER_MODE: 'remote',
   PORT: 5050,
+  APP_URL: process.env.APP_URL,
+  PAYSTACK_MODE: process.env.PAYSTACK_MODE,
+  PAYSTACK_CURRENCY: process.env.PAYSTACK_CURRENCY,
+  PAYSTACK_PUBLIC_KEY: process.env.PAYSTACK_PUBLIC_KEY,
+  PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+  PAYSTACK_WEBHOOK_SECRET: process.env.PAYSTACK_WEBHOOK_SECRET,
 };
 
 module.exports = {
