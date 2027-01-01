@@ -3,6 +3,7 @@ require('dotenv').config();
 const commonEnv = {
   NODE_ENV: 'production',
   WHATSAPP_WORKER_MODE: 'remote',
+  PORT: 5050,
 };
 
 module.exports = {
