@@ -202,7 +202,17 @@ async function notifyRegistrationWelcome({ userId }) {
   });
 }
 
-async function notifyPaymentReceipt({ userId, sourceAccountId, phoneNumber, reference, planName, amountKsh, currency, paidAt }) {
+async function notifyPaymentReceipt({
+  userId,
+  sourceAccountId,
+  phoneNumber,
+  reference,
+  planName,
+  amountKsh,
+  currency,
+  paidAt,
+  expiresAt,
+}) {
   const { createPaymentReceipt } = require('./receiptService');
   const receipt = await createPaymentReceipt({
     reference,
@@ -210,16 +220,17 @@ async function notifyPaymentReceipt({ userId, sourceAccountId, phoneNumber, refe
     amountKsh,
     currency,
     paidAt,
+    expiresAt,
   });
   const message =
-    `Wapify payment receipt\n\n`
+    `Wapify payment receipt - payment successful\n\n`
     + `Reference: ${reference}\n`
     + `Plan: ${planName}\n`
     + `Amount: ${currency} ${Number(amountKsh).toLocaleString('en-KE', { maximumFractionDigits: 2 })}\n`
     + `Paid: ${new Date(paidAt).toLocaleString()}\n`
-    + `Status: Successful\n\n`
-    + 'Your plan has been activated. Keep this receipt for your records.';
-  return sendWhatsAppNotification({
+    + `Expires: ${new Date(expiresAt).toLocaleDateString()}\n`
+    + `Status: Successful`;
+  await sendWhatsAppNotification({
     userId,
     sourceAccountId,
     recipient: phoneNumber,
@@ -231,6 +242,18 @@ async function notifyPaymentReceipt({ userId, sourceAccountId, phoneNumber, refe
       caption: `Wapify payment receipt - ${reference}`,
       file_name: receipt.filename,
     },
+  });
+
+  return sendWhatsAppNotification({
+    userId,
+    sourceAccountId,
+    recipient: phoneNumber,
+    notificationType: 'PAYMENT_FOLLOW_UP',
+    reference: `${reference}:follow-up`,
+    message:
+      'Your Wapify plan is now active. Open the Client Dashboard to continue using the platform, '
+      + 'manage your WhatsApp instances, view API keys, and send messages.\n\n'
+      + `Client Dashboard: ${config.baseUrl}/dashboard`,
   });
 }
 

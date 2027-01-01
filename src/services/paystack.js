@@ -242,6 +242,10 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
        WHERE id = ?`,
       [payment.plan_id, payment.billing_cycle, payment.user_id]
     );
+    const [[updatedUser]] = await connection.query(
+      'SELECT plan_expires_at FROM users WHERE id = ? LIMIT 1',
+      [payment.user_id]
+    );
     await connection.query(
       `UPDATE plan_payments
        SET status = 'successful', paystack_transaction_id = ?, paid_at = ?
@@ -273,6 +277,7 @@ async function settleSuccessfulPayment(transaction, { userId = null, ipAddress =
       amountKsh: Number(payment.amount_subunits) / KES_SUBUNITS,
       currency: payment.currency,
       paidAt,
+      expiresAt: updatedUser.plan_expires_at,
       sourceAccountId: null,
       phoneNumber: null,
     };
