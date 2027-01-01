@@ -1,0 +1,34 @@
+require('dotenv').config();
+
+const commonEnv = {
+  NODE_ENV: 'production',
+  WHATSAPP_WORKER_MODE: 'remote',
+};
+
+module.exports = {
+  apps: [
+    {
+      name: 'wapify-app',
+      script: 'server.js',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      env: commonEnv,
+    },
+    {
+      name: 'wapify-whatsapp-worker',
+      script: 'worker.js',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      env: {
+        ...commonEnv,
+        WHATSAPP_WORKER_ID: 'worker-pm2',
+        WHATSAPP_WORKER_BASE_URL: 'http://127.0.0.1:5051',
+        WORKER_PORT: 5051,
+      },
+    },
+  ],
+};
