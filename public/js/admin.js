@@ -384,35 +384,35 @@
       clearInterval(state.adminWhatsAppTimer);
       state.adminWhatsAppTimer = null;
     }
+  }
 
-    function setAdminWhatsAppConnectionMethod(method) {
-      const useQr = method === 'qr';
-      el.adminWaQrPanel.classList.toggle('hidden', !useQr);
-      el.adminWaPhoneForm.classList.toggle('hidden', useQr);
-      el.adminWaQrTab.className = useQr
-        ? 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white'
-        : 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700';
-      el.adminWaPhoneTab.className = useQr
-        ? 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700'
-        : 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white';
-      el.adminWaQrTab.setAttribute('aria-selected', String(useQr));
-      el.adminWaPhoneTab.setAttribute('aria-selected', String(!useQr));
-    }
+  function setAdminWhatsAppConnectionMethod(method) {
+    const useQr = method === 'qr';
+    el.adminWaQrPanel.classList.toggle('hidden', !useQr);
+    el.adminWaPhoneForm.classList.toggle('hidden', useQr);
+    el.adminWaQrTab.className = useQr
+      ? 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white'
+      : 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700';
+    el.adminWaPhoneTab.className = useQr
+      ? 'rounded-lg px-3 py-2 text-sm font-semibold text-slate-700'
+      : 'rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white';
+    el.adminWaQrTab.setAttribute('aria-selected', String(useQr));
+    el.adminWaPhoneTab.setAttribute('aria-selected', String(!useQr));
+  }
 
-    function openAdminWhatsAppDialog({ create = false } = {}) {
-      el.adminWaDialogError.classList.add('hidden');
-      el.adminWaDialogError.textContent = '';
-      el.adminWaCodeResult.classList.add('hidden');
-      el.adminWaCode.textContent = '';
-      el.adminWaQr.classList.add('hidden');
-      el.adminWaQrPlaceholder.classList.remove('hidden');
-      el.adminWaCreateForm.classList.toggle('hidden', !create);
-      el.adminWaQrTab.parentElement.classList.toggle('hidden', create);
-      el.adminWaQrPanel.classList.toggle('hidden', create);
-      el.adminWaPhoneForm.classList.toggle('hidden', true);
-      if (!create) setAdminWhatsAppConnectionMethod('qr');
-      if (!el.adminWaDialog.open) el.adminWaDialog.showModal();
-    }
+  function openAdminWhatsAppDialog({ create = false } = {}) {
+    el.adminWaDialogError.classList.add('hidden');
+    el.adminWaDialogError.textContent = '';
+    el.adminWaCodeResult.classList.add('hidden');
+    el.adminWaCode.textContent = '';
+    el.adminWaQr.classList.add('hidden');
+    el.adminWaQrPlaceholder.classList.remove('hidden');
+    el.adminWaCreateForm.classList.toggle('hidden', !create);
+    el.adminWaQrTab.parentElement.classList.toggle('hidden', create);
+    el.adminWaQrPanel.classList.toggle('hidden', create);
+    el.adminWaPhoneForm.classList.toggle('hidden', true);
+    if (!create) setAdminWhatsAppConnectionMethod('qr');
+    if (!el.adminWaDialog.open) el.adminWaDialog.showModal();
   }
 
   function renderAdminWhatsApp() {
