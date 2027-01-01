@@ -21,7 +21,12 @@ async function createPaymentReceipt({
   await fs.promises.mkdir(RECEIPTS_DIRECTORY, { recursive: true });
   const filename = `wapify-receipt-${safeReference(reference)}.pdf`;
   const filePath = path.join(RECEIPTS_DIRECTORY, filename);
-  const document = new PDFDocument({ size: 'A4', margin: 42, bufferPages: true });
+  const document = new PDFDocument({
+    size: 'A4',
+    margin: 42,
+    bufferPages: true,
+    autoFirstPage: true,
+  });
   const output = fs.createWriteStream(filePath);
 
   document.pipe(output);
@@ -108,7 +113,13 @@ async function createPaymentReceipt({
   await new Promise((resolve, reject) => {
     output.on('finish', resolve);
     output.on('error', reject);
+    document.on('error', reject);
   });
+
+  const pdfHeader = await fs.promises.readFile(filePath, { encoding: 'utf8' });
+  if (!pdfHeader.startsWith('%PDF-')) {
+    throw new Error('Failed to create a valid payment receipt PDF.');
+  }
 
   return {
     filename,
