@@ -401,6 +401,19 @@
           </div>
           <button type="submit" class="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Resend Receipt</button>
         </form>
+
+        <div class="overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+          <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Message terminal</span>
+            </div>
+            <button type="button" id="admin-message-terminal-clear" class="text-xs font-semibold text-slate-400 hover:text-white">Clear</button>
+          </div>
+          <div id="admin-message-terminal" class="h-52 overflow-y-auto p-4 font-mono text-xs leading-relaxed text-emerald-300" role="log" aria-live="polite" aria-label="WhatsApp message activity">
+            <p class="text-slate-500">Waiting for message activity...</p>
+          </div>
+        </div>
       </section>
     </main>
   </div>

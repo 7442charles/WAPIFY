@@ -59,6 +59,8 @@
     messageText: document.getElementById('admin-message-text'),
     resendReceiptForm: document.getElementById('admin-resend-receipt-form'),
     receiptReference: document.getElementById('admin-receipt-reference'),
+    messageTerminal: document.getElementById('admin-message-terminal'),
+    messageTerminalClear: document.getElementById('admin-message-terminal-clear'),
     adminWaCreate: document.getElementById('admin-wa-create'),
     adminWaEmpty: document.getElementById('admin-wa-empty'),
     adminWaDetails: document.getElementById('admin-wa-details'),
@@ -119,6 +121,31 @@
 
   function formatKsh(amount) {
     return `Ksh ${Number(amount || 0).toLocaleString('en-KE', { maximumFractionDigits: 2 })}`;
+  }
+
+  function appendMessageTerminal(message, type = 'info') {
+    const terminal = el.messageTerminal;
+    const placeholder = terminal.querySelector('p.text-slate-500');
+    if (placeholder) placeholder.remove();
+
+    const line = document.createElement('div');
+    const timestamp = new Date().toLocaleTimeString('en-KE', {
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    const color = type === 'error'
+      ? 'text-red-300'
+      : type === 'success'
+        ? 'text-emerald-300'
+        : type === 'warning'
+          ? 'text-amber-300'
+          : 'text-sky-300';
+    line.className = `${color} break-words`;
+    line.textContent = `[${timestamp}] ${message}`;
+    terminal.appendChild(line);
+    terminal.scrollTop = terminal.scrollHeight;
   }
 
   function statusBadge(status) {
@@ -875,6 +902,12 @@
   el.adminWaCreateForm.addEventListener('submit', submitAdminWhatsAppCreate);
   el.sendMessageForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const recipient = el.messageRecipient.value.trim();
+    const customer = el.messageUser.selectedOptions[0]?.textContent || '';
+    appendMessageTerminal(
+      `Sending message${recipient ? ` to ${recipient}` : ` to ${customer || 'selected customer'}`}...`,
+      'warning'
+    );
     try {
       const data = await apiFetch('/api/admin/notifications/send', {
         method: 'POST',
@@ -884,10 +917,17 @@
           message: el.messageText.value.trim(),
         }),
       });
-      showStatus(data.sent === false ? (data.error || 'Message could not be sent.') : 'WhatsApp message sent.');
+      if (data.sent === false) {
+        appendMessageTerminal(`FAILED${recipient ? ` -> ${recipient}` : ''}: ${data.error || 'Message could not be sent.'}`, 'error');
+        showStatus(data.error || 'Message could not be sent.', 'error');
+      } else {
+        appendMessageTerminal(`SENT${recipient ? ` -> ${recipient}` : ` -> ${customer || 'customer'}`}`, 'success');
+        showStatus('WhatsApp message sent.');
+      }
       el.messageText.value = '';
       await loadNotifications();
     } catch (error) {
+      appendMessageTerminal(`ERROR${recipient ? ` -> ${recipient}` : ''}: ${error.message}`, 'error');
       showStatus(error.message, 'error');
     }
   });
@@ -895,15 +935,26 @@
     event.preventDefault();
     const reference = el.receiptReference.value;
     if (!reference) return;
+    const paymentLabel = el.receiptReference.selectedOptions[0]?.textContent || reference;
+    appendMessageTerminal(`Resending receipt ${reference} (${paymentLabel})...`, 'warning');
     try {
       await apiFetch(`/api/admin/payments/${encodeURIComponent(reference)}/resend-receipt`, {
         method: 'POST',
       });
+      appendMessageTerminal(`RECEIPT SENT -> ${reference}`, 'success');
       showStatus('Payment receipt resent.');
       await loadNotifications();
     } catch (error) {
+      appendMessageTerminal(`RECEIPT FAILED -> ${reference}: ${error.message}`, 'error');
       showStatus(error.message, 'error');
     }
+  });
+  el.messageTerminalClear.addEventListener('click', () => {
+    el.messageTerminal.replaceChildren();
+    const placeholder = document.createElement('p');
+    placeholder.className = 'text-slate-500';
+    placeholder.textContent = 'Waiting for message activity...';
+    el.messageTerminal.appendChild(placeholder);
   });
   el.adminWaDialog.addEventListener('close', stopAdminWhatsAppPolling);
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
