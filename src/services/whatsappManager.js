@@ -71,7 +71,7 @@ async function startSession(account) {
   const sessionStartedAt = Date.now();
   activeSessions.set(account.id, sessionState);
   console.info(
-    `WhatsApp account #${account.id}: starting session initialization (60s WhatsApp Web timeout).`
+    `WhatsApp account #${account.id}: starting session initialization (${WHATSAPP_AUTH_TIMEOUT_MS / 1000}s WhatsApp Web timeout).`
   );
 
   let lastLoadingBucket = -10;
