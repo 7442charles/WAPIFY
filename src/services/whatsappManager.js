@@ -7,6 +7,7 @@ const { logActivity } = require('./activityLogger');
 
 // In-memory map: accountId -> { client, qrDataUrl, status, sessionId, userId }
 const activeSessions = new Map();
+const intentionalDisconnects = new Set();
 const WHATSAPP_AUTH_TIMEOUT_MS = 120000;
 
 function formatChatId(recipient) {
@@ -182,6 +183,19 @@ async function startSession(account) {
       action: 'WA_DISCONNECTED',
       details: { reason },
     });
+    if (!intentionalDisconnects.has(account.id)) {
+      try {
+        const { notifyWhatsAppDisconnected } = require('./notificationService');
+        await notifyWhatsAppDisconnected({
+          userId: account.user_id,
+          accountId: account.id,
+          label: account.label,
+          phoneNumber: account.phone_number,
+        });
+      } catch (error) {
+        console.error(`Failed to send WhatsApp disconnection notification for account ${account.id}:`, error.message);
+      }
+    }
     console.warn(`WhatsApp account #${account.id}: disconnected (${reason}).`);
   });
 
@@ -459,6 +473,7 @@ async function revokeGroupInviteCode(accountId, groupId) {
 
 async function destroySession(accountId, sessionId, { removeAuthData = false } = {}) {
   const session = activeSessions.get(accountId);
+  intentionalDisconnects.add(accountId);
   if (session && session.client) {
     try {
       await session.client.destroy();
@@ -468,6 +483,7 @@ async function destroySession(accountId, sessionId, { removeAuthData = false } =
     }
   }
   activeSessions.delete(accountId);
+  setTimeout(() => intentionalDisconnects.delete(accountId), 5000);
 
   if (removeAuthData && sessionId) {
     const authDir = path.join(process.cwd(), '.wwebjs_auth', `session-${sessionId}`);

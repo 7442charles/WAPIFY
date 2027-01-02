@@ -1,6 +1,8 @@
 const pool = require('../config/database');
 const config = require('../config/env');
 
+const WAPIFY_FOOTER = '\n\n— Wapify\nhttps://wapify.chedcodes.com';
+
 function normalizePhone(value) {
   const digits = String(value || '').replace(/[^\d]/g, '');
   return digits || null;
@@ -74,6 +76,9 @@ async function sendWhatsAppNotification({
   media,
 }) {
   const normalizedRecipient = normalizePhone(recipient);
+  const messageWithFooter = String(message || '').includes(WAPIFY_FOOTER)
+    ? message
+    : `${message}${WAPIFY_FOOTER}`;
   let notificationId;
   try {
     notificationId = await createNotificationLog({
@@ -82,7 +87,7 @@ async function sendWhatsAppNotification({
       recipient: normalizedRecipient,
       notificationType,
       reference,
-      message,
+      message: messageWithFooter,
       media,
     });
   } catch (error) {
@@ -97,7 +102,7 @@ async function sendWhatsAppNotification({
       notificationId = existing.id;
       await updateNotificationLog(notificationId, {
         recipient: normalizedRecipient,
-        message,
+        message: messageWithFooter,
         media_url: media?.url || null,
         media_filename: media?.file_name || null,
         status: normalizedRecipient ? 'pending' : 'pending',
@@ -186,6 +191,24 @@ async function notifyWhatsAppConnected({ userId, accountId, phoneNumber }) {
     message,
   });
   await flushPendingNotifications(userId, recipient);
+}
+
+async function notifyWhatsAppDisconnected({ userId, accountId, label, phoneNumber }) {
+  const recipient = normalizePhone(phoneNumber);
+  if (!recipient) return { sent: false, notificationId: null, error: 'No phone number available.' };
+
+  const message =
+    `Your ${label || 'Wapify'} WhatsApp account has disconnected from Wapify.\n\n`
+    + 'Please log in to your Client Dashboard and check the WhatsApp connection status. '
+    + 'If you did not initiate a logout or disconnect, reconnect the account to continue enjoying Wapify services.';
+  return sendWhatsAppNotification({
+    userId,
+    sourceAccountId: accountId,
+    recipient,
+    notificationType: 'WA_DISCONNECTED_ALERT',
+    reference: `account:${accountId}:disconnected:${new Date().toISOString().slice(0, 10)}`,
+    message,
+  });
 }
 
 async function notifyRegistrationWelcome({ userId }) {
@@ -295,5 +318,6 @@ module.exports = {
   notifyPlanExpiry,
   notifyPlanExpiry48Hours,
   notifyWhatsAppConnected,
+  notifyWhatsAppDisconnected,
   sendWhatsAppNotification,
 };
