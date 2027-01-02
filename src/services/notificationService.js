@@ -11,7 +11,7 @@ function normalizePhone(value) {
 async function findAdminWhatsAppAccount() {
   const configuredId = config.whatsapp.adminAccountId;
   const [rows] = await pool.query(
-    `SELECT wa.id, wa.phone_number
+    `SELECT wa.id, wa.phone_number, wa.status
      FROM whatsapp_accounts wa
      JOIN users u ON u.id = wa.user_id
      WHERE (${configuredId ? 'wa.id = ?' : 'u.role = ?'})
@@ -20,7 +20,16 @@ async function findAdminWhatsAppAccount() {
      LIMIT 1`,
     [configuredId || 'super_admin']
   );
-  return rows[0] || null;
+  if (rows.length === 0) return null;
+  const account = rows[0];
+  const { getSessionState } = require('./whatsappGateway');
+  try {
+    const liveSession = await getSessionState(account.id);
+    if (liveSession?.status === 'connected') return account;
+  } catch (error) {
+    console.warn(`Unable to verify admin WhatsApp worker status ${account.id}: ${error.message}`);
+  }
+  return null;
 }
 
 async function createNotificationLog({
@@ -129,9 +138,17 @@ async function sendWhatsAppNotification({
 
   try {
     const { sendWhatsAppMessage, sendWhatsAppMedia } = require('./whatsappGateway');
-    await sendWhatsAppMessage(adminAccount.id, normalizedRecipient, message);
+    await sendWhatsAppMessage(adminAccount.id, normalizedRecipient, messageWithFooter);
     if (media) {
       await sendWhatsAppMedia(adminAccount.id, normalizedRecipient, media);
+    }
+    if (userId) {
+      await pool.query(
+        `INSERT INTO message_logs
+           (user_id, whatsapp_account_id, recipient, message_body, status)
+         VALUES (?, ?, ?, ?, 'sent')`,
+        [userId, adminAccount.id, normalizedRecipient, messageWithFooter]
+      );
     }
     await updateNotificationLog(notificationId, {
       admin_account_id: adminAccount.id,
@@ -141,6 +158,16 @@ async function sendWhatsAppNotification({
     });
     return { sent: true, notificationId };
   } catch (error) {
+    if (userId) {
+      await pool.query(
+        `INSERT INTO message_logs
+           (user_id, whatsapp_account_id, recipient, message_body, status, error_message)
+         VALUES (?, ?, ?, ?, 'failed', ?)`,
+        [userId, adminAccount.id, normalizedRecipient, messageWithFooter, error.message]
+      ).catch((logError) =>
+        console.error('Failed to record admin WhatsApp message failure:', logError.message)
+      );
+    }
     await updateNotificationLog(notificationId, {
       admin_account_id: adminAccount.id,
       status: 'failed',

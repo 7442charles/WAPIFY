@@ -379,6 +379,15 @@ router.get('/whatsapp-account', async (req, res) => {
     }
 
     const account = accounts[0];
+    let liveStatus = account.status;
+    try {
+      const { getSessionState } = require('../services/whatsappGateway');
+      const liveSession = await getSessionState(account.id);
+      liveStatus = liveSession?.status || account.status;
+    } catch (err) {
+      console.warn(`Unable to verify live status for admin WhatsApp account ${account.id}: ${err.message}`);
+    }
+    account.status = liveStatus;
     const [[messageMetrics]] = await pool.query(
       `SELECT
          COUNT(*) AS total,
