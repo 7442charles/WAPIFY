@@ -471,6 +471,40 @@
       }`;
       btn.setAttribute('aria-selected', String(active));
     }
+
+    function setDashboardView(view) {
+      const sections = document.querySelectorAll('[data-dashboard-section]');
+      sections.forEach((section) => {
+        section.classList.toggle('hidden', section.dataset.dashboardSection !== view);
+      });
+      document.querySelectorAll('[data-dashboard-view]').forEach((link) => {
+        const active = link.dataset.dashboardView === view;
+        link.classList.toggle('bg-brand-50', active);
+        link.classList.toggle('text-brand-700', active);
+        link.classList.toggle('font-semibold', active);
+      });
+    }
+
+    function closeDashboardDrawer() {
+      const drawer = document.getElementById('dashboard-mobile-drawer');
+      const overlay = document.getElementById('dashboard-drawer-overlay');
+      drawer?.classList.add('translate-x-full');
+      overlay?.classList.add('hidden');
+    }
+
+    document.getElementById('dashboard-drawer-open')?.addEventListener('click', () => {
+      document.getElementById('dashboard-mobile-drawer')?.classList.remove('translate-x-full');
+      document.getElementById('dashboard-drawer-overlay')?.classList.remove('hidden');
+    });
+    document.getElementById('dashboard-drawer-close')?.addEventListener('click', closeDashboardDrawer);
+    document.getElementById('dashboard-drawer-overlay')?.addEventListener('click', closeDashboardDrawer);
+    document.querySelectorAll('[data-dashboard-view]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        setDashboardView(link.dataset.dashboardView);
+        closeDashboardDrawer();
+      });
+    });
     el.pgTextFields.classList.toggle('hidden', mode !== 'text');
     el.pgMediaFields.classList.toggle('hidden', mode !== 'media');
     el.msgBody.required = mode === 'text';
@@ -540,5 +574,6 @@
   }
 
   setPlaygroundMode('text');
+  setDashboardView('overview');
   loadAccounts().catch((err) => showStatus(err.message, 'error'));
 })();

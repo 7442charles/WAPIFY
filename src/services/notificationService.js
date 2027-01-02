@@ -239,6 +239,7 @@ async function notifyPaymentReceipt({
     message,
     media: {
       url: receipt.url,
+      filePath: receipt.filePath,
       caption: `Wapify payment receipt - ${reference}`,
       file_name: receipt.filename,
     },
@@ -271,11 +272,28 @@ async function notifyPlanExpiry({ userId, recipient, planName, expiresAt, isExpi
   });
 }
 
+async function notifyPlanExpiry48Hours({ userId, recipient, planName, expiresAt }) {
+  const expiryDate = new Date(expiresAt).toLocaleString();
+  const message =
+    `Your Wapify ${planName} plan ends in about 48 hours (${expiryDate}).\n\n`
+    + 'Please log in to the Client Dashboard and renew now to keep using WhatsApp messaging, '
+    + 'API keys, webhooks, and other platform features without interruption.\n\n'
+    + `Client Dashboard: ${config.baseUrl}/dashboard`;
+  return sendWhatsAppNotification({
+    userId,
+    recipient,
+    notificationType: 'PLAN_EXPIRING_48H',
+    reference: `expiry:${new Date(expiresAt).toISOString().slice(0, 10)}:48h`,
+    message,
+  });
+}
+
 module.exports = {
   flushPendingNotifications,
   notifyRegistrationWelcome,
   notifyPaymentReceipt,
   notifyPlanExpiry,
+  notifyPlanExpiry48Hours,
   notifyWhatsAppConnected,
   sendWhatsAppNotification,
 };

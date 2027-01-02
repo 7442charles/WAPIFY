@@ -27,6 +27,9 @@
       <a href="#activity" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
         <span>Activity Logs</span>
       </a>
+      <a href="#communications" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
+        <span>Customer Messages</span>
+      </a>
       <a href="/" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:bg-slate-900 hover:text-white transition">
         <span>Public Website</span>
       </a>
@@ -69,9 +72,10 @@
       <a href="#instances" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Instances</a>
       <a href="#admin-whatsapp" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Admin WhatsApp</a>
       <a href="#activity" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Activity</a>
+      <a href="#communications" class="shrink-0 rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Messages</a>
     </nav>
 
-    <main class="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-8">
+    <main id="admin-workspace-main" class="admin-workspace-main flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-8">
       <div id="admin-status" class="hidden p-3.5 rounded-xl text-sm font-medium" role="status" aria-live="polite"></div>
 
       <!-- KPIs -->
@@ -362,6 +366,41 @@
             <button type="button" id="admin-notifications-next" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-40">Next</button>
           </div>
         </div>
+      </section>
+
+      <section id="communications" class="workspace-card p-5 sm:p-6 space-y-5">
+        <div class="border-b border-slate-100 pb-4">
+          <h2 class="text-lg font-bold text-slate-900">Customer Communications</h2>
+          <p class="text-xs text-slate-500">Send a WhatsApp message or resend a successful payment receipt.</p>
+        </div>
+
+        <form id="admin-send-message-form" class="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-2">
+          <div>
+            <label for="admin-message-user" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Customer</label>
+            <select id="admin-message-user" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm">
+              <option value="">Choose a customer</option>
+            </select>
+          </div>
+          <div>
+            <label for="admin-message-recipient" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Or WhatsApp number</label>
+            <input id="admin-message-recipient" type="tel" placeholder="+254712345678" class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm">
+          </div>
+          <div class="md:col-span-2">
+            <label for="admin-message-text" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Message</label>
+            <textarea id="admin-message-text" rows="4" required class="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm"></textarea>
+          </div>
+          <button type="submit" class="md:col-span-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Send WhatsApp Message</button>
+        </form>
+
+        <form id="admin-resend-receipt-form" class="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div>
+            <label for="admin-receipt-reference" class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Successful payment</label>
+            <select id="admin-receipt-reference" required class="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm">
+              <option value="">Choose a payment receipt</option>
+            </select>
+          </div>
+          <button type="submit" class="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">Resend Receipt</button>
+        </form>
       </section>
     </main>
   </div>

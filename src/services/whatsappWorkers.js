@@ -109,7 +109,7 @@ async function getWorkerForAccount(accountId) {
       }
     : null;
 
-  if (!worker || !isWorkerOnline(worker)) {
+  if (config.whatsapp.workerMode === 'remote' && (!worker || !isWorkerOnline(worker))) {
     const replacement = await selectWorkerForAccount();
     await pool.query(
       'UPDATE whatsapp_accounts SET worker_id = ? WHERE id = ?',

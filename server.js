@@ -2,7 +2,10 @@ const app = require('./src/app');
 const config = require('./src/config/env');
 const pool = require('./src/config/database');
 const { initDatabase } = require('./src/db/init');
-const { notifyPlanExpiry } = require('./src/services/notificationService');
+const {
+  notifyPlanExpiry,
+  notifyPlanExpiry48Hours,
+} = require('./src/services/notificationService');
 
 async function notifyUpcomingPlanExpiry() {
   const [users] = await pool.query(
@@ -40,6 +43,36 @@ async function notifyUpcomingPlanExpiry() {
   }
 }
 
+async function notifyPlansExpiringIn48Hours() {
+  const [users] = await pool.query(
+    `SELECT u.id, u.plan_expires_at, p.name AS plan_name,
+            wa.phone_number
+     FROM users u
+     LEFT JOIN plans p ON p.id = u.plan_id
+     LEFT JOIN whatsapp_accounts wa ON wa.id = (
+       SELECT wa2.id
+       FROM whatsapp_accounts wa2
+       WHERE wa2.user_id = u.id AND wa2.phone_number IS NOT NULL
+       ORDER BY wa2.last_connected_at DESC
+       LIMIT 1
+     )
+     WHERE u.role = 'client'
+       AND u.plan_expires_at BETWEEN DATE_ADD(NOW(), INTERVAL 47 HOUR)
+                                     AND DATE_ADD(NOW(), INTERVAL 49 HOUR)`
+  );
+
+  for (const user of users) {
+    await notifyPlanExpiry48Hours({
+      userId: user.id,
+      recipient: user.phone_number,
+      planName: user.plan_name || 'current',
+      expiresAt: user.plan_expires_at,
+    }).catch((error) =>
+      console.error(`Failed to queue 48-hour plan expiry reminder for user ${user.id}:`, error.message)
+    );
+  }
+}
+
 async function initDatabaseWithRetry(maxAttempts = 10, delayMs = 3000) {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
@@ -65,9 +98,13 @@ async function startServer() {
     });
 
     await notifyUpcomingPlanExpiry();
+    await notifyPlansExpiringIn48Hours();
     setInterval(() => {
       notifyUpcomingPlanExpiry().catch((error) =>
         console.error('Plan expiry notification sweep failed:', error.message)
+      );
+      notifyPlansExpiringIn48Hours().catch((error) =>
+        console.error('48-hour plan expiry reminder sweep failed:', error.message)
       );
     }, 60 * 60 * 1000);
 

@@ -360,13 +360,16 @@ async function sendWhatsAppMessage(accountId, to, message) {
   };
 }
 
-async function sendWhatsAppMedia(accountId, to, { url, caption, file_name }) {
+async function sendWhatsAppMedia(accountId, to, { url, filePath, caption, file_name }) {
   const client = requireConnectedClient(accountId);
   const chatId = formatChatId(to);
-  const media = await MessageMedia.fromUrl(url, {
-    unsafeMime: true,
-    filename: file_name || undefined,
-  });
+  const media = filePath
+    ? MessageMedia.fromFilePath(filePath)
+    : await MessageMedia.fromUrl(url, {
+        unsafeMime: true,
+        filename: file_name || undefined,
+      });
+  if (file_name) media.filename = file_name;
   const response = await client.sendMessage(chatId, media, {
     caption: caption || undefined,
   });

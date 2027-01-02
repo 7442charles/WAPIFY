@@ -144,6 +144,22 @@ textarea:focus {
   width: 100%;
 }
 
+.dashboard-layout,
+.admin-layout {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.dashboard-workspace-main,
+.admin-workspace-main {
+  height: calc(100vh - 4rem);
+  overflow-y: auto;
+}
+
+.dashboard-mobile-drawer-open {
+  transform: translateX(0);
+}
+
 .dashboard-layout > aside,
 .admin-layout > aside {
   flex-shrink: 0;

@@ -53,6 +53,12 @@
     notificationsPage: document.getElementById('admin-notifications-page'),
     notificationsPrev: document.getElementById('admin-notifications-prev'),
     notificationsNext: document.getElementById('admin-notifications-next'),
+    sendMessageForm: document.getElementById('admin-send-message-form'),
+    messageUser: document.getElementById('admin-message-user'),
+    messageRecipient: document.getElementById('admin-message-recipient'),
+    messageText: document.getElementById('admin-message-text'),
+    resendReceiptForm: document.getElementById('admin-resend-receipt-form'),
+    receiptReference: document.getElementById('admin-receipt-reference'),
     adminWaCreate: document.getElementById('admin-wa-create'),
     adminWaEmpty: document.getElementById('admin-wa-empty'),
     adminWaDetails: document.getElementById('admin-wa-details'),
@@ -662,6 +668,9 @@
     el.kpiSuccessfulPayments.textContent = `${Number(overview.stats.successfulPayments).toLocaleString()} successful payments`;
     el.kpiPendingPayments.textContent = `${Number(overview.stats.pendingPayments).toLocaleString()} pending payments`;
 
+    populateAdminCommunicationForms(usersData.users || [], paymentsData.payments || []);
+    await loadAdminWhatsApp();
+
     state.plans = plansData.plans || [];
     renderPlanPricing();
     state.payments = paymentsData.payments || [];
@@ -758,7 +767,40 @@
 
     await loadActivity();
     await loadNotifications();
-    await loadAdminWhatsApp();
+  }
+
+  function setAdminDashboardView(view) {
+    document.querySelectorAll('#admin-workspace-main > section').forEach((section) => {
+      section.classList.toggle('hidden', section.id !== view);
+    });
+    document.querySelectorAll('a[href^="#"]').forEach((link) => {
+      const active = link.getAttribute('href') === `#${view}`;
+      link.classList.toggle('bg-slate-900', active);
+      link.classList.toggle('text-white', active);
+    });
+  }
+
+  document.querySelectorAll('a[href="#overview"], a[href="#clients"], a[href="#payments"], a[href="#instances"], a[href="#admin-whatsapp"], a[href="#activity"], a[href="#communications"], a[href="#notification-copies"]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const view = link.getAttribute('href').slice(1);
+      setAdminDashboardView(view);
+    });
+  });
+
+  function populateAdminCommunicationForms(users, payments) {
+    el.messageUser.replaceChildren(new Option('Choose a customer', ''));
+    for (const user of users) {
+      el.messageUser.add(new Option(user.email, String(user.id)));
+    }
+
+    el.receiptReference.replaceChildren(new Option('Choose a payment receipt', ''));
+    for (const payment of payments.filter((item) => item.status === 'successful')) {
+      el.receiptReference.add(new Option(
+        `${payment.user_email} - ${payment.reference} - ${formatKsh(payment.amount_ksh)}`,
+        payment.reference
+      ));
+    }
   }
 
   const adminLogoutBtn = document.getElementById('admin-logout-btn');
@@ -831,7 +873,40 @@
   el.adminWaPhoneTab.addEventListener('click', () => setAdminWhatsAppConnectionMethod('phone'));
   el.adminWaPhoneForm.addEventListener('submit', requestAdminWhatsAppPairingCode);
   el.adminWaCreateForm.addEventListener('submit', submitAdminWhatsAppCreate);
+  el.sendMessageForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const data = await apiFetch('/api/admin/notifications/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: Number(el.messageUser.value) || null,
+          recipient: el.messageRecipient.value.trim(),
+          message: el.messageText.value.trim(),
+        }),
+      });
+      showStatus(data.sent === false ? (data.error || 'Message could not be sent.') : 'WhatsApp message sent.');
+      el.messageText.value = '';
+      await loadNotifications();
+    } catch (error) {
+      showStatus(error.message, 'error');
+    }
+  });
+  el.resendReceiptForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const reference = el.receiptReference.value;
+    if (!reference) return;
+    try {
+      await apiFetch(`/api/admin/payments/${encodeURIComponent(reference)}/resend-receipt`, {
+        method: 'POST',
+      });
+      showStatus('Payment receipt resent.');
+      await loadNotifications();
+    } catch (error) {
+      showStatus(error.message, 'error');
+    }
+  });
   el.adminWaDialog.addEventListener('close', stopAdminWhatsAppPolling);
   el.refreshBtn.addEventListener('click', () => loadAll().catch((e) => showStatus(e.message, 'error')));
+  setAdminDashboardView('overview');
   loadAll().catch((e) => showStatus(e.message, 'error'));
 })();

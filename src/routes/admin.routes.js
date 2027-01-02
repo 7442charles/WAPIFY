@@ -438,6 +438,100 @@ router.get('/notifications', async (req, res) => {
       limit,
       offset,
     });
+
+    router.post('/notifications/send', async (req, res) => {
+      try {
+        const userId = Number(req.body?.user_id);
+        const recipient = String(req.body?.recipient || '').trim();
+        const message = String(req.body?.message || '').trim();
+        if ((!userId && !recipient) || !message) {
+          return res.status(400).json({ error: 'Provide a customer or recipient and a message.' });
+        }
+
+        let normalizedRecipient = recipient;
+        let resolvedUserId = Number.isFinite(userId) && userId > 0 ? userId : null;
+        if (resolvedUserId) {
+          const [users] = await pool.query(
+            `SELECT u.id, wa.phone_number
+             FROM users u
+             LEFT JOIN whatsapp_accounts wa ON wa.id = (
+               SELECT wa2.id FROM whatsapp_accounts wa2
+               WHERE wa2.user_id = u.id AND wa2.phone_number IS NOT NULL
+               ORDER BY wa2.last_connected_at DESC LIMIT 1
+             )
+             WHERE u.id = ? LIMIT 1`,
+            [resolvedUserId]
+          );
+          if (users.length === 0) {
+            return res.status(404).json({ error: 'Customer not found.' });
+          }
+          normalizedRecipient = recipient || users[0].phone_number;
+        }
+        if (!normalizedRecipient) {
+          return res.status(400).json({ error: 'The selected customer does not have a WhatsApp number.' });
+        }
+
+        const { sendWhatsAppNotification } = require('../services/notificationService');
+        const result = await sendWhatsAppNotification({
+          userId: resolvedUserId,
+          recipient: normalizedRecipient,
+          notificationType: 'ADMIN_MESSAGE',
+          reference: `admin-message:${Date.now()}:${resolvedUserId || normalizedRecipient}`,
+          message,
+        });
+        return res.json({ ok: true, ...result });
+      } catch (err) {
+        console.error('Admin send notification error:', err);
+        return res.status(500).json({ error: 'Failed to send WhatsApp message.' });
+      }
+    });
+
+    router.post('/payments/:reference/resend-receipt', async (req, res) => {
+      try {
+        const reference = String(req.params.reference || '').trim();
+        const [payments] = await pool.query(
+          `SELECT pp.user_id, pp.reference, pp.amount_subunits, pp.currency, pp.paid_at,
+                  p.name AS plan_name, u.plan_expires_at,
+                  wa.phone_number
+           FROM plan_payments pp
+           JOIN users u ON u.id = pp.user_id
+           JOIN plans p ON p.id = pp.plan_id
+           LEFT JOIN whatsapp_accounts wa ON wa.id = (
+             SELECT wa2.id FROM whatsapp_accounts wa2
+             WHERE wa2.user_id = pp.user_id AND wa2.phone_number IS NOT NULL
+             ORDER BY wa2.last_connected_at DESC LIMIT 1
+           )
+           WHERE pp.reference = ? AND pp.status = 'successful'
+           LIMIT 1`,
+          [reference]
+        );
+        if (payments.length === 0) {
+          return res.status(404).json({ error: 'Successful payment not found.' });
+        }
+
+        const payment = payments[0];
+        if (!payment.phone_number) {
+          return res.status(400).json({ error: 'This customer does not have a WhatsApp number.' });
+        }
+
+        const { notifyPaymentReceipt } = require('../services/notificationService');
+        const result = await notifyPaymentReceipt({
+          userId: payment.user_id,
+          sourceAccountId: null,
+          phoneNumber: payment.phone_number,
+          reference: payment.reference,
+          planName: payment.plan_name,
+          amountKsh: Number(payment.amount_subunits) / 100,
+          currency: payment.currency,
+          paidAt: payment.paid_at,
+          expiresAt: payment.plan_expires_at,
+        });
+        return res.json({ ok: true, result });
+      } catch (err) {
+        console.error('Admin resend receipt error:', err);
+        return res.status(500).json({ error: 'Failed to resend receipt.' });
+      }
+    });
   } catch (err) {
     console.error('Admin notifications error:', err);
     return res.status(500).json({ error: 'Failed to load notification copies.' });
